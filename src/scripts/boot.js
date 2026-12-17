@@ -34,9 +34,8 @@ Promise.all([
     window.appConfig.locale = getLocale();
 
     // تحميل Routes
-    loadRoutes().catch(() => {
-        // Silent fail
-
+    loadRoutes().catch((err) => {
+        console.error('Error loading routes:', err);
     });
 
     // تهيئة الـ controllers بعد تحميل جميع الملفات
