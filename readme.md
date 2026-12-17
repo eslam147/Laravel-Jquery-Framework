@@ -203,8 +203,12 @@ class ButtonController extends Controller {
 ## 🛣️ Routing Examples
 
 ```javascript
-Route.get('/data', [ButtonController::class, 'click']);
-Route.post('/posts', [PostController::class, 'submit']);
+import Route from '../../jquery-framework/scripts/Route.js';
+import ButtonController from '../app/Http/Controllers/ButtonController.js';
+import PostController from '../app/Http/Controllers/PostController.js';
+
+Route.get('/data', [ButtonController, 'click']);
+Route.post('/posts', [PostController, 'submit']);
 ```
 
 ---
@@ -212,8 +216,10 @@ Route.post('/posts', [PostController::class, 'submit']);
 ## 🛣️ Route Groups
 
 ```javascript
+import AdminController from '../app/Http/Controllers/AdminController.js';
+
 Route.group({ prefix: 'admin' }, function () {
-    Route.post('/', [AdminController::class, 'submit']);
+    Route.post('/', [AdminController, 'submit']);
 });
 ```
 
