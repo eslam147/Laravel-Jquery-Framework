@@ -342,6 +342,247 @@ function getPath(type, relativePath = '') {
     return relativePath ? base + relativePath : base;
 }
 
+function formatDdValue(value, seen = new WeakSet(), depth = 0) {
+    const escapeHtml = (str) => String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
+    if (value === null) return '<span class="dd-null">null</span>';
+    if (value === undefined) return '<span class="dd-null">undefined</span>';
+    if (typeof value === 'string') return `<span class="dd-str">"${escapeHtml(value)}"</span>`;
+    if (typeof value === 'number') return `<span class="dd-num">${value}</span>`;
+    if (typeof value === 'boolean') return `<span class="dd-bool">${value}</span>`;
+    if (typeof value === 'function') return `<span class="dd-fn">${escapeHtml(value.toString())}</span>`;
+
+    if (typeof value === 'object') {
+        if (value.constructor && value.constructor.name === 'Collection' && typeof value.all === 'function') {
+            value = value.all();
+        }
+        if (seen.has(value)) {
+            return '<span class="dd-circular">[Circular]</span>';
+        }
+        seen.add(value);
+
+        const isArray = Array.isArray(value);
+        const entries = isArray
+            ? value.map((v, i) => [i, v])
+            : Object.entries(value);
+        const openBracket = isArray ? '[' : '{';
+        const closeBracket = isArray ? ']' : '}';
+        const label = isArray ? `array:${entries.length}` : `object:${entries.length}`;
+
+        if (entries.length === 0) {
+            return `<span class="dd-meta">${label}</span> <span class="dd-brace">${openBracket}${closeBracket}</span>`;
+        }
+
+        const isCollapsed = depth >= 2;
+        const childrenHtml = entries.map(([k, v], idx) => {
+            const keyHtml = isArray
+                ? `<span class="dd-index">${k}</span>`
+                : `<span class="dd-key">"${escapeHtml(k)}"</span>`;
+            const comma = idx < entries.length - 1 ? '<span class="dd-punct">,</span>' : '';
+            return `<div class="dd-row">${keyHtml}<span class="dd-punct">: </span>${formatDdValue(v, seen, depth + 1)}${comma}</div>`;
+        }).join('');
+
+        seen.delete(value);
+
+        return `<span class="dd-node${isCollapsed ? ' is-collapsed' : ''}">`
+            + `<button type="button" class="dd-toggle" aria-expanded="${!isCollapsed}">${isCollapsed ? '▶' : '▼'}</button>`
+            + `<span class="dd-meta">${label}</span> `
+            + `<span class="dd-brace">${openBracket}</span>`
+            + `<span class="dd-ellipsis"> ... </span>`
+            + `<div class="dd-children">${childrenHtml}</div>`
+            + `<span class="dd-brace">${closeBracket}</span>`
+            + `</span>`;
+    }
+
+    return `<span class="dd-str">${escapeHtml(String(value))}</span>`;
+}
+
+function dd(...args) {
+    console.log(...args);
+
+    const itemsHtml = (args.length ? args : [undefined]).map((arg, index) => `
+        <div class="dd-card">
+            <div class="dd-card-header">
+                #${index + 1} (${arg === null ? 'null' : Array.isArray(arg) ? 'array' : typeof arg})
+            </div>
+            <div class="dd-card-body">${formatDdValue(arg)}</div>
+        </div>
+    `).join('');
+
+    const ddStyles = `
+        <style>
+            * { box-sizing: border-box; }
+            body {
+                margin: 0;
+                padding: 20px;
+                min-height: 100vh;
+                background: #0d1117;
+                color: #c9d1d9;
+                font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+                font-size: 13.5px;
+                line-height: 1.6;
+            }
+            .dd-wrap { max-width: 960px; margin: 0 auto; }
+            .dd-topbar {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                margin-bottom: 16px;
+                padding-bottom: 12px;
+                border-bottom: 1px solid #30363d;
+            }
+            .dd-brand { display: flex; align-items: center; gap: 10px; }
+            .dd-badge { background: #f85149; color: #fff; font-weight: 700; padding: 2px 8px; border-radius: 4px; font-size: 13px; }
+            .dd-sub { color: #8b949e; font-size: 13px; }
+            .dd-actions { display: flex; gap: 8px; }
+            .dd-btn {
+                background: #21262d;
+                color: #c9d1d9;
+                border: 1px solid #30363d;
+                border-radius: 6px;
+                padding: 4px 10px;
+                cursor: pointer;
+                font-size: 12px;
+                font-family: inherit;
+            }
+            .dd-btn:hover { background: #30363d; }
+            .dd-card {
+                background: #161b22;
+                border: 1px solid #30363d;
+                border-radius: 8px;
+                margin-bottom: 12px;
+                overflow: hidden;
+            }
+            .dd-card-header {
+                background: #21262d;
+                padding: 6px 12px;
+                font-size: 12px;
+                color: #8b949e;
+                border-bottom: 1px solid #30363d;
+            }
+            .dd-card-body { padding: 14px; overflow-x: auto; }
+            .dd-node { display: inline; }
+            .dd-toggle {
+                background: transparent;
+                border: none;
+                color: #e3b341;
+                cursor: pointer;
+                font-size: 11px;
+                padding: 0 5px 0 0;
+                line-height: 1;
+                vertical-align: middle;
+                user-select: none;
+            }
+            .dd-toggle:hover { color: #ffd33d; }
+            .dd-children {
+                padding-left: 20px;
+                border-left: 1px dashed #30363d;
+                margin-left: 4px;
+            }
+            .dd-ellipsis { display: none; color: #8b949e; }
+            .dd-node.is-collapsed > .dd-children { display: none; }
+            .dd-node.is-collapsed > .dd-ellipsis { display: inline; }
+            .dd-row { white-space: pre-wrap; word-break: break-word; }
+            .dd-key { color: #7ee787; }
+            .dd-index { color: #d2a8ff; }
+            .dd-str { color: #a5d6ff; }
+            .dd-num { color: #79c0ff; }
+            .dd-bool, .dd-null { color: #ff7b72; font-weight: 600; }
+            .dd-fn { color: #d2a8ff; white-space: pre-wrap; }
+            .dd-meta { color: #8b949e; font-size: 12px; }
+            .dd-brace { color: #f0883e; font-weight: 600; }
+            .dd-punct { color: #8b949e; }
+            .dd-circular { color: #f85149; font-style: italic; }
+        </style>
+    `;
+
+    const contentHtml = `
+        <div class="dd-wrap">
+            <div class="dd-topbar">
+                <div class="dd-brand">
+                    <span class="dd-badge">dd()</span>
+                    <span class="dd-sub">Dump &amp; Die</span>
+                </div>
+                <div class="dd-actions">
+                    <button type="button" class="dd-btn" data-dd-action="expand">Expand All</button>
+                    <button type="button" class="dd-btn" data-dd-action="collapse">Collapse All</button>
+                    <button type="button" class="dd-btn" onclick="window.close()">Close</button>
+                </div>
+            </div>
+            ${itemsHtml}
+        </div>
+    `;
+
+    const bindInteractions = (doc) => {
+        doc.addEventListener('click', (e) => {
+            const toggle = e.target.closest('.dd-toggle');
+            if (toggle) {
+                const node = toggle.closest('.dd-node');
+                if (node) {
+                    const collapsed = node.classList.toggle('is-collapsed');
+                    toggle.textContent = collapsed ? '▶' : '▼';
+                    toggle.setAttribute('aria-expanded', String(!collapsed));
+                }
+                return;
+            }
+            const actionBtn = e.target.closest('[data-dd-action]');
+            if (actionBtn) {
+                const collapse = actionBtn.getAttribute('data-dd-action') === 'collapse';
+                doc.querySelectorAll('.dd-node').forEach((node) => {
+                    node.classList.toggle('is-collapsed', collapse);
+                    const btn = node.querySelector(':scope > .dd-toggle');
+                    if (btn) {
+                        btn.textContent = collapse ? '▶' : '▼';
+                        btn.setAttribute('aria-expanded', String(!collapse));
+                    }
+                });
+            }
+        });
+    };
+
+    if (typeof window !== 'undefined') {
+        const width = 760;
+        const height = 600;
+        const left = Math.max(0, Math.round((window.screen.width - width) / 2));
+        const top = Math.max(0, Math.round((window.screen.height - height) / 2));
+        const features = `width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes`;
+
+        const ddWindow = window.open('', 'jq_dd_window', features);
+        if (ddWindow && ddWindow.document) {
+            ddWindow.document.open();
+            ddWindow.document.write(`<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>dd() - Dump &amp; Die</title>
+    ${ddStyles}
+</head>
+<body>
+    ${contentHtml}
+</body>
+</html>`);
+            ddWindow.document.close();
+            bindInteractions(ddWindow.document);
+            ddWindow.focus();
+            return args.length === 1 ? args[0] : args;
+        }
+    }
+
+    if (typeof document !== 'undefined' && document.body) {
+        document.head.insertAdjacentHTML('beforeend', ddStyles);
+        document.body.innerHTML = contentHtml;
+        bindInteractions(document);
+    }
+
+    return args.length === 1 ? args[0] : args;
+}
+
+window.dd = dd;
 window.compact = compact;
 window.wrapMethodWithVariableCapture = wrapMethodWithVariableCapture;
 window.extractValuesFromBody = extractValuesFromBody;
