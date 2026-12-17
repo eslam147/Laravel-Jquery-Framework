@@ -1,172 +1,168 @@
-namespace App\Http\Controllers;
-use Jquery-Framework\scripts\Controller;
+import Controller from '../../../../jquery-framework/scripts/Controller.js';
 
 class {{CLASS_NAME}} extends Controller
 {
-    public function selector()
+    selector()
     {
         return '{{SELECTOR}}';
     }
 
     /* ================= Form Events ================= */
 
-    public function submit() {
+    submit() {
 
     }
-    public function reset() {
+    reset() {
 
     }
 
     /* ================= Input Events ================= */
 
-    public function change() {
+    change() {
 
     }
-    public function input() {
+    input() {
 
     }
-    public function blur() {
+    blur() {
 
     }
-    public function focus() {
+    focus() {
 
     }
-    public function focusin() {
+    focusin() {
 
     }
-    public function focusout() {
+    focusout() {
 
     }
-    public function select() {
+    select() {
 
     }
-    public function invalid() {
+    invalid() {
 
     }
 
     /* ================= Mouse Events ================= */
 
-    public function click() {
+    click() {
 
     }
-    public function dblclick() {
+    dblclick() {
 
     }
-    public function contextmenu() {
+    contextmenu() {
 
     }
-    public function mouseenter() {
+    mouseenter() {
 
     }
-    public function mouseleave() {
+    mouseleave() {
 
     }
-    public function mouseover() {
+    mouseover() {
 
     }
-    public function mouseout() {
+    mouseout() {
 
     }
-    public function mousedown() {
+    mousedown() {
 
     }
-    public function mouseup() {
+    mouseup() {
 
     }
-    public function mousemove() {
+    mousemove() {
 
     }
-    public function wheel() {
+    wheel() {
 
     }
 
     /* ================= Keyboard Events ================= */
 
-    public function keyup() {
+    keyup() {
 
     }
-    public function keydown() {
+    keydown() {
 
     }
-    public function keypress() {
+    keypress() {
 
     }
 
     /* ================= Touch Events ================= */
 
-    public function touchstart() {
+    touchstart() {
 
     }
-    public function touchend() {
+    touchend() {
 
     }
-    public function touchmove() {
+    touchmove() {
 
     }
-    public function touchcancel() {
+    touchcancel() {
 
     }
 
     /* ================= Drag & Drop Events ================= */
 
-    public function drag() {
+    drag() {
 
     }
-    public function dragstart() {
+    dragstart() {
 
     }
-    public function dragend() {
+    dragend() {
 
     }
-    public function dragover() {
+    dragover() {
 
     }
-    public function dragenter() {
+    dragenter() {
 
     }
-    public function dragleave() {
+    dragleave() {
 
     }
-    public function drop() {
+    drop() {
 
     }
 
     /* ================= Window / Document Events ================= */
 
-    public function scroll() {
+    scroll() {
 
     }
-    public function resize() {
+    resize() {
 
     }
-    public function load() {
+    load() {
 
     }
-    public function unload() {
+    beforeunload() {
 
     }
-    public function beforeunload() {
-
-    }
-    public function error() {
+    error() {
 
     }
 
     /* ================= Media Events ================= */
 
-    public function play() {
+    play() {
 
     }
-    public function pause() {
+    pause() {
 
     }
-    public function ended() {
+    ended() {
 
     }
-    public function volumechange() {
+    volumechange() {
 
     }
-    public function timeupdate() {
+    timeupdate() {
 
     }
 }
