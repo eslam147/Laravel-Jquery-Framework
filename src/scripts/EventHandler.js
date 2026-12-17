@@ -79,6 +79,15 @@ export class EventHandler {
         targetElement[eventKey] = true;
     }
 
+    // إزالة الحدث عند إعادة التحميل (Hot Reload)
+    detachEvents() {
+        if (!this.element || !this.eventName || !this.eventHandler) return;
+        this.element.removeEventListener(this.eventName, this.eventHandler);
+        const eventKey = `__event_${this.selector}_${this.method}_${this.eventName}`;
+        delete this.element[eventKey];
+        this.eventHandler = null;
+    }
+
     // تحديد نوع الحدث بناءً على اسم الـ method
     getEventName(method) {
         // إذا كان method يبدأ بـ 'on'، أزل 'on' واستخدم الباقي كاسم الحدث
