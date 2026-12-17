@@ -716,6 +716,30 @@ dd(usersArray);
 dd(collect(usersArray).whereIn('id', [1, 3]).orderBy('id', 'desc').get());
 ```
 
+#### **7. paginate() - تقسيم النتائج لصفحات (Pagination)**
+
+```javascript
+// تقسيم النتائج (عنصرين في كل صفحة، الصفحة 1)
+const page1 = collect(usersArray).paginate(2, 1);
+
+// أو قراءة رقم الصفحة تلقائياً من ?page= في الرابط
+const autoPage = collect(usersArray).where('id', '>', 1).orderBy('id', 'desc').paginate(2);
+// ↓ النتيجة:
+// {
+//     data: [...],
+//     current_page: 1,
+//     per_page: 2,
+//     total: 3,
+//     last_page: 2,
+//     from: 1,
+//     to: 2,
+//     has_more_pages: true,
+//     on_first_page: true,
+//     next_page: 2,
+//     prev_page: null
+// }
+```
+
 ---
 
 ### ⚖️ الفرق بين `all()` و `get()` في Collection
@@ -798,3 +822,4 @@ const stats = collect(usersArray)
 | `all()` | جلب كل العناصر مباشرة (دون شروط) | Collection |
 | `get()` | تنفيذ الاستعلام بعد `where` / `orderBy` / `select` | Collection |
 | `orderBy()` | ترتيب العناصر تصاعدياً أو تنازلياً | Collection |
+| `paginate()` | تقسيم العناصر إلى صفحات مثل Laravel | Paginator Object |
