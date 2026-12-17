@@ -21,11 +21,12 @@ window.currentPath = currentPath;
 const { vendorPath } = window.appConfig;
 // استخدام dynamic import مع المسار الصحيح
 Promise.all([
+    import(`./Array.js`),
     import(`./helpers.js`),
     import(`./localeHelper.js`),
     import(`./Controller.js`),
     import(`./RouteLoader.js`),
-]).then(([helpersModule, localeModule, controllerModule, routeModule]) => {
+]).then(([_arrayModule, helpersModule, localeModule, controllerModule, routeModule]) => {
     const { loadControllers } = controllerModule;
     const { getLocale } = localeModule;
     const { loadRoutes } = routeModule;
