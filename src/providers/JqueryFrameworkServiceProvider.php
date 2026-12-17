@@ -31,6 +31,25 @@ class JqueryFrameworkServiceProvider extends ServiceProvider
                 return response()->json($controllers);
             });
 
+            // Route لجلب أوقات تعديل الـ controllers لدعم Hot Reload
+            Route::get('/api/controllers/versions', function () {
+                $controllersPath = public_path('Jquery-Framework/app/Http/Controllers');
+
+                if (! is_dir($controllersPath)) {
+                    return response()->json([], 404);
+                }
+
+                $versions = [];
+                foreach (scandir($controllersPath) as $file) {
+                    if ($file !== '.' && $file !== '..' && pathinfo($file, PATHINFO_EXTENSION) === 'js') {
+                        $fullPath = $controllersPath . DIRECTORY_SEPARATOR . $file;
+                        $versions[$file] = filemtime($fullPath) ?: 0;
+                    }
+                }
+
+                return response()->json($versions);
+            });
+
             // Route لتحميل الـ Blade views
             Route::post('/__views/{path}', function ($path) {
                 $data = (object) request()->all();
