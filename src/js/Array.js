@@ -1,4 +1,6 @@
 class Collection {
+    static _registry = {};
+
     constructor(items = [], name = 'Collection', hasQuery = false) {
         this.name = name;
         this._hasQuery = hasQuery;
@@ -184,15 +186,85 @@ class Collection {
     having(fn) { return new Collection(this.items.filter(fn)); }
 
     // ==== Relationships ====
-    with(relation, fn=null){
-        const items = this.items.map(i=>{
-            if(i[relation] && fn) {
-                const res = fn(new Collection(i[relation]));
-                i[relation] = res instanceof Collection ? res.items : res;
+    with(relation, relatedOrFn = null, foreignKey = null, localKey = 'id', fn = null) {
+        // دعم تمرير مصفوفة علاقات مثل: with(['posts', 'comments'])
+        if (Array.isArray(relation)) {
+            let current = this;
+            relation.forEach(rel => {
+                current = current.with(rel);
+            });
+            return current;
+        }
+
+        // دعم تمرير كائن مثل: with({ posts: (q) => q.where('id', 1) })
+        if (relation && typeof relation === 'object') {
+            let current = this;
+            Object.entries(relation).forEach(([relName, relCallback]) => {
+                current = current.with(relName, relCallback);
+            });
+            return current;
+        }
+
+        // الحالة 1: with('posts') أو with('posts', fn)
+        if (typeof relatedOrFn === 'function' || relatedOrFn === null) {
+            const callback = relatedOrFn;
+            const registered = Collection._registry[relation]
+                || (typeof window !== 'undefined' ? window[relation] : null);
+
+            if (registered) {
+                const relatedItems = registered instanceof Collection
+                    ? registered.items
+                    : (Array.isArray(registered) ? registered : []);
+                return this._attachRelated(relation, relatedItems, foreignKey, localKey, callback);
             }
-            return i;
+
+            const items = this.items.map(i => {
+                if (i[relation] && callback) {
+                    const res = callback(new Collection(i[relation]));
+                    i[relation] = res instanceof Collection ? res.items : res;
+                }
+                return i;
+            });
+            return new Collection(items, this.name, false);
+        }
+
+        // الحالة 2: تمرير Collection أو Array منفصلة للعلاقة (مثل with('posts', posts))
+        const relatedItems = relatedOrFn instanceof Collection
+            ? relatedOrFn.items
+            : (Array.isArray(relatedOrFn) ? relatedOrFn : []);
+
+        if (typeof foreignKey === 'function') {
+            fn = foreignKey;
+            foreignKey = null;
+        }
+
+        return this._attachRelated(relation, relatedItems, foreignKey, localKey, fn);
+    }
+
+    _attachRelated(relation, relatedItems, foreignKey = null, localKey = 'id', fn = null) {
+        let fk = foreignKey;
+        if (!fk && relatedItems.length > 0 && relatedItems[0] && typeof relatedItems[0] === 'object') {
+            const sample = relatedItems[0];
+            if ('user_id' in sample) {
+                fk = 'user_id';
+            } else {
+                const idKeys = Object.keys(sample).filter(k => k.endsWith('_id'));
+                fk = idKeys[0] || 'user_id';
+            }
+        }
+        fk = fk || 'user_id';
+
+        const items = this.items.map(i => {
+            const matched = relatedItems.filter(r => r && r[fk] === i[localKey]);
+            let relResult = matched;
+            if (typeof fn === 'function') {
+                const res = fn(new Collection(matched));
+                relResult = res instanceof Collection ? res.items : res;
+            }
+            return { ...i, [relation]: relResult };
         });
-        return new Collection(items);
+
+        return new Collection(items, this.name, false);
     }
 
     // ==== Joins ====
@@ -473,7 +545,19 @@ class Collection {
 }
 
 // ==== Helpers ====
-window.collect = (items, name='Collection') => new Collection(items, name);
+window.collect = (items, name = 'Collection') => {
+    const resolvedName = (name === 'Collection' && typeof window !== 'undefined' && window.__lastCollectName)
+        ? window.__lastCollectName
+        : name;
+    if (typeof window !== 'undefined') {
+        window.__lastCollectName = null;
+    }
+    const instance = new Collection(items, resolvedName);
+    if (resolvedName && resolvedName !== 'Collection') {
+        Collection._registry[resolvedName] = instance;
+    }
+    return instance;
+};
 if (!window.dd) {
 window.dd = (...args) => {
     args.forEach(a => {
