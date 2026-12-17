@@ -558,27 +558,3 @@ window.collect = (items, name = 'Collection') => {
     }
     return instance;
 };
-if (!window.dd) {
-window.dd = (...args) => {
-    args.forEach(a => {
-        // لو Collection بالفعل
-        if (a instanceof Collection) {
-            a.dump();
-            return;
-        }
-        // لو Array أو Object
-        if (typeof a === 'object' && a !== null) {
-            collect(a, 'Auto Collection').dump();
-            return;
-        }
-        // لو قيمة بسيطة
-        const popup = window.open("", "_blank", "width=600,height=400");
-        popup.document.body.style.fontFamily = "Menlo, Monaco, Consolas, monospace";
-        popup.document.body.style.background = "#18171B";
-        popup.document.body.style.color = "#FFA500";
-        popup.document.body.style.padding = "10px";
-        popup.document.body.textContent = a;
-    });
-    throw new Error("dd stop");
-};
-}
