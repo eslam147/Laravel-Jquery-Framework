@@ -3,8 +3,8 @@ function compact(...args) {
     for (let variable of args) {
         let value = undefined;
         
-        // First, try to get from globalThis (works for window variables)
-        if (variable in globalThis) {
+        // First, try to get from globalThis (skipping DOM Elements like window.email / window.name)
+        if (variable in globalThis && !(typeof Element !== 'undefined' && globalThis[variable] instanceof Element)) {
             value = globalThis[variable];
         } else {
             try {
@@ -200,13 +200,22 @@ async function view(path, mount, data) {
     const el = document.querySelector(mount);
     if (!el) return;
     const viewPath = path.replace(/\./g, '/');
+    const seen = new WeakSet();
+    const safeBody = JSON.stringify(data || {}, (key, val) => {
+        if (typeof Element !== 'undefined' && val instanceof Element) return undefined;
+        if (typeof val === 'object' && val !== null) {
+            if (seen.has(val)) return undefined;
+            seen.add(val);
+        }
+        return val;
+    });
     const response = await fetch(`/${viewPath}`, {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
             'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
         },
-        body: JSON.stringify(data)
+        body: safeBody
     });
     const html = await response.text();
     el.innerHTML = html;
