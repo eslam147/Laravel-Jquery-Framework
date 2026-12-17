@@ -3,6 +3,7 @@
 namespace JqueryFramework\Providers;
 
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Str;
 use JqueryFramework\console\commands\JqueryFrameworkPublish;
 use Illuminate\Support\Facades\Route;
 class JqueryFrameworkServiceProvider extends ServiceProvider
@@ -55,12 +56,31 @@ class JqueryFrameworkServiceProvider extends ServiceProvider
             });
         });
 
-        // تسجيل مسار تحميل الـ Blade views بعد تحميل جميع مسارات التطبيق
+        // تسجيل مسار تحميل الـ Views حسب نوع المشروع (APP_TYPE: blade | jsx | tsx | vue)
         $this->app->booted(function () {
             Route::middleware('web')->post('/{path}', function ($path) {
                 $data = (object) request()->all();
-                $view = str_replace('.', '/', $path);
+                $appType = strtolower((string) config('app.type', env('APP_TYPE', 'blade')));
+                $normalized = str_replace('.', '/', $path);
 
+                if (in_array($appType, ['jsx', 'tsx', 'vue'], true)) {
+                    $component = collect(explode('/', $normalized))
+                        ->map(fn (string $segment) => Str::studly($segment))
+                        ->implode('/');
+
+                    $componentFile = resource_path("js/Components/{$component}.{$appType}");
+                    $pageFile = resource_path("js/Pages/{$component}.{$appType}");
+
+                    if (file_exists($componentFile) || file_exists($pageFile)) {
+                        return response()->json([
+                            'app_type' => $appType,
+                            'component' => $component,
+                            'data' => $data,
+                        ]);
+                    }
+                }
+
+                $view = $normalized;
                 if (! view()->exists($view)) {
                     abort(404);
                 }
