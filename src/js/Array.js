@@ -71,6 +71,47 @@ class Collection {
         }
         return new Collection(this.items, this.name, false);
     }
+
+    paginate(perPage = 15, page = null) {
+        const perPageNum = Math.max(1, parseInt(perPage, 10) || 15);
+        let currentPage = page;
+        if (currentPage === null && typeof window !== 'undefined' && window.location) {
+            const params = new URLSearchParams(window.location.search);
+            currentPage = parseInt(params.get('page'), 10) || 1;
+        }
+        currentPage = Math.max(1, parseInt(currentPage, 10) || 1);
+
+        const total = Array.isArray(this.items) ? this.items.length : 0;
+        const lastPage = Math.max(1, Math.ceil(total / perPageNum));
+        const offset = (currentPage - 1) * perPageNum;
+        const pageItems = Array.isArray(this.items) ? this.items.slice(offset, offset + perPageNum) : [];
+        const from = pageItems.length > 0 ? offset + 1 : null;
+        const to = pageItems.length > 0 ? offset + pageItems.length : null;
+        const collectionName = this.name;
+
+        return {
+            data: pageItems,
+            current_page: currentPage,
+            per_page: perPageNum,
+            total,
+            last_page: lastPage,
+            from,
+            to,
+            has_more_pages: currentPage < lastPage,
+            on_first_page: currentPage <= 1,
+            next_page: currentPage < lastPage ? currentPage + 1 : null,
+            prev_page: currentPage > 1 ? currentPage - 1 : null,
+            items() { return pageItems; },
+            collection() { return new Collection(pageItems, collectionName, false); },
+            totalItems() { return total; },
+            perPage() { return perPageNum; },
+            currentPage() { return currentPage; },
+            lastPage() { return lastPage; },
+            hasMorePages() { return currentPage < lastPage; },
+            onFirstPage() { return currentPage <= 1; },
+        };
+    }
+
     has(index) { return index >= 0 && index < this.items.length; }
     // ================= Transformation =================
     map(callback) { return new Collection(this.items.map(callback)); }
