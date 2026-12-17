@@ -31,29 +31,40 @@ class JqueryFrameworkServiceProvider extends ServiceProvider
                 return response()->json($controllers);
             });
 
-            // Route لجلب أوقات تعديل الـ controllers لدعم Hot Reload
-            Route::get('/api/controllers/versions', function () {
-                $controllersPath = public_path('Jquery-Framework/app/Http/Controllers');
-
-                if (! is_dir($controllersPath)) {
-                    return response()->json([], 404);
-                }
-
-                $versions = [];
-                foreach (scandir($controllersPath) as $file) {
-                    if ($file !== '.' && $file !== '..' && pathinfo($file, PATHINFO_EXTENSION) === 'js') {
-                        $fullPath = $controllersPath . DIRECTORY_SEPARATOR . $file;
-                        $versions[$file] = filemtime($fullPath) ?: 0;
+            // Route لفحص تعديلات Controllers و Requests و Routes عند عودة التركيز للمتصفح
+            Route::get('/api/jquery-framework/versions', function () {
+                $scanMtimes = function (string $dir): array {
+                    if (! is_dir($dir)) {
+                        return [];
                     }
-                }
+                    $result = [];
+                    foreach (scandir($dir) as $file) {
+                        if ($file !== '.' && $file !== '..' && pathinfo($file, PATHINFO_EXTENSION) === 'js') {
+                            $result[$file] = filemtime($dir . DIRECTORY_SEPARATOR . $file) ?: 0;
+                        }
+                    }
 
-                return response()->json($versions);
+                    return $result;
+                };
+
+                return response()->json([
+                    'controllers' => $scanMtimes(public_path('Jquery-Framework/app/Http/Controllers')),
+                    'requests' => $scanMtimes(public_path('Jquery-Framework/app/Http/Requests')),
+                    'routes' => $scanMtimes(public_path('Jquery-Framework/routes')),
+                ]);
             });
+        });
 
-            // Route لتحميل الـ Blade views
-            Route::post('/__views/{path}', function ($path) {
+        // تسجيل مسار تحميل الـ Blade views بعد تحميل جميع مسارات التطبيق
+        $this->app->booted(function () {
+            Route::middleware('web')->post('/{path}', function ($path) {
                 $data = (object) request()->all();
                 $view = str_replace('.', '/', $path);
+
+                if (! view()->exists($view)) {
+                    abort(404);
+                }
+
                 return view($view, compact('data'))->render();
             })->where('path', '.*');
         });
