@@ -126,9 +126,21 @@ function resolveRelativePath(basePath, relativePath) {
     if (typeof window !== 'undefined') {
         origin = window.location.origin;
     }
+
+    // إزالة origin إذا كان basePath رابطاً كاملاً لتجنب تكراره
+    let pathOnly = cleanBasePath;
+    if (/^https?:\/\//i.test(pathOnly)) {
+        try {
+            const parsed = new URL(pathOnly);
+            origin = parsed.origin;
+            pathOnly = parsed.pathname;
+        } catch (e) {
+            // fallback
+        }
+    }
     
     // تقسيم المسارات
-    const baseParts = cleanBasePath.split('/').filter(p => p);
+    const baseParts = pathOnly.split('/').filter(p => p);
     const relativeParts = relativePath.split('/').filter(p => p);
     
     // حل relative path
@@ -185,9 +197,13 @@ export async function convertNamespaceAndUseToImports(code, filePath) {
                 const importPath = importMatch[1];
                 // إذا كان relative import (يبدأ بـ . أو ..)
                 if (importPath.startsWith('.') || importPath.startsWith('..')) {
-                    // تحويل إلى absolute path
+                    // تحويل إلى absolute path مع cache-buster لملفات التطبيق فقط (وليس ملفات الـ framework الأساسية)
                     const absolutePath = resolveRelativePath(basePath, importPath);
-                    const newLine = trimmedLine.replace(importMatch[1], absolutePath);
+                    const isAppModule = absolutePath.includes('/Jquery-Framework/');
+                    const bustedPath = (isAppModule && absolutePath.endsWith('.js'))
+                        ? `${absolutePath}?v=${Date.now()}`
+                        : absolutePath;
+                    const newLine = trimmedLine.replace(importMatch[1], bustedPath);
                     convertedLines.push(newLine);
                     continue;
                 }
