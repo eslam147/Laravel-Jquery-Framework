@@ -200,7 +200,7 @@ async function view(path, mount, data) {
     const el = document.querySelector(mount);
     if (!el) return;
     const viewPath = path.replace(/\./g, '/');
-    const response = await fetch(`/__views/${viewPath}`, {
+    const response = await fetch(`/${viewPath}`, {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
@@ -358,8 +358,8 @@ function formatDdValue(value, seen = new WeakSet(), depth = 0) {
     if (typeof value === 'function') return `<span class="dd-fn">${escapeHtml(value.toString())}</span>`;
 
     if (typeof value === 'object') {
-        if (value.constructor && value.constructor.name === 'Collection' && typeof value.all === 'function') {
-            value = value.all();
+        if (value.constructor && value.constructor.name === 'Collection' && 'items' in value) {
+            value = value.items;
         }
         if (seen.has(value)) {
             return '<span class="dd-circular">[Circular]</span>';
@@ -378,7 +378,7 @@ function formatDdValue(value, seen = new WeakSet(), depth = 0) {
             return `<span class="dd-meta">${label}</span> <span class="dd-brace">${openBracket}${closeBracket}</span>`;
         }
 
-        const isCollapsed = depth >= 2;
+        const isCollapsed = depth >= 1;
         const childrenHtml = entries.map(([k, v], idx) => {
             const keyHtml = isArray
                 ? `<span class="dd-index">${k}</span>`
