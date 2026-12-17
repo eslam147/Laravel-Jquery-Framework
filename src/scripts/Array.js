@@ -1,6 +1,9 @@
 class Collection {
-    constructor(items = [], name = 'Collection') {
+    static _registry = {};
+
+    constructor(items = [], name = 'Collection', hasQuery = false) {
         this.name = name;
+        this._hasQuery = hasQuery;
         if (
             typeof items === 'string' ||
             typeof items === 'number' ||
@@ -24,7 +27,32 @@ class Collection {
         this.isAssoc = false;
     }
 
-    all() { return this.items; }
+    static all(items = [], columns = null) {
+        return new Collection(items).all(columns);
+    }
+
+    all(columns = null) {
+        if (this._hasQuery) {
+            throw new Error('all() cannot be called after query conditions (where, orderBy, select). Use get() instead.');
+        }
+        if (Array.isArray(columns)) {
+            return new Collection(this._pickColumns(this.items, columns), this.name, false);
+        }
+        return new Collection(this.items, this.name, false);
+    }
+
+    _pickColumns(items, columns) {
+        if (!Array.isArray(items)) return items;
+        return items.map(item => {
+            const newItem = {};
+            columns.forEach(k => {
+                if (item && typeof item === 'object' && k in item) {
+                    newItem[k] = item[k];
+                }
+            });
+            return newItem;
+        });
+    }
     first(callback = null, defaultValue = null) {
         if (!callback) return this.items[0] ?? defaultValue;
         return this.items.find(callback) ?? defaultValue;
@@ -36,7 +64,56 @@ class Collection {
         }
         return defaultValue;
     }
-    get(index, defaultValue = null) { return this.items[index] ?? defaultValue; }
+    get(indexOrColumns = null, defaultValue = null) {
+        if (typeof indexOrColumns === 'number' || typeof indexOrColumns === 'string') {
+            return this.items[indexOrColumns] ?? defaultValue;
+        }
+        if (Array.isArray(indexOrColumns)) {
+            return new Collection(this._pickColumns(this.items, indexOrColumns), this.name, false);
+        }
+        return new Collection(this.items, this.name, false);
+    }
+
+    paginate(perPage = 15, page = null) {
+        const perPageNum = Math.max(1, parseInt(perPage, 10) || 15);
+        let currentPage = page;
+        if (currentPage === null && typeof window !== 'undefined' && window.location) {
+            const params = new URLSearchParams(window.location.search);
+            currentPage = parseInt(params.get('page'), 10) || 1;
+        }
+        currentPage = Math.max(1, parseInt(currentPage, 10) || 1);
+
+        const total = Array.isArray(this.items) ? this.items.length : 0;
+        const lastPage = Math.max(1, Math.ceil(total / perPageNum));
+        const offset = (currentPage - 1) * perPageNum;
+        const pageItems = Array.isArray(this.items) ? this.items.slice(offset, offset + perPageNum) : [];
+        const from = pageItems.length > 0 ? offset + 1 : null;
+        const to = pageItems.length > 0 ? offset + pageItems.length : null;
+        const collectionName = this.name;
+
+        return {
+            data: pageItems,
+            current_page: currentPage,
+            per_page: perPageNum,
+            total,
+            last_page: lastPage,
+            from,
+            to,
+            has_more_pages: currentPage < lastPage,
+            on_first_page: currentPage <= 1,
+            next_page: currentPage < lastPage ? currentPage + 1 : null,
+            prev_page: currentPage > 1 ? currentPage - 1 : null,
+            items() { return pageItems; },
+            collection() { return new Collection(pageItems, collectionName, false); },
+            totalItems() { return total; },
+            perPage() { return perPageNum; },
+            currentPage() { return currentPage; },
+            lastPage() { return lastPage; },
+            hasMorePages() { return currentPage < lastPage; },
+            onFirstPage() { return currentPage <= 1; },
+        };
+    }
+
     has(index) { return index >= 0 && index < this.items.length; }
     // ================= Transformation =================
     map(callback) { return new Collection(this.items.map(callback)); }
@@ -58,10 +135,36 @@ class Collection {
         return new Collection(this.items.reduce((acc, val) => acc.concat(val), []));
     }
     // ==== Filtering ====
-    where(key, value) { return new Collection(this.items.filter(i=>i[key]===value)); }
-    whereIn(key, arr) { return new Collection(this.items.filter(i=>arr.includes(i[key]))); }
-    whereNotIn(key, arr) { return new Collection(this.items.filter(i=>!arr.includes(i[key]))); }
-    whereNull(key) { return new Collection(this.items.filter(i=>i[key]==null)); }
+    where(key, operatorOrValue, value = undefined) {
+        if (value === undefined) {
+            return new Collection(this.items.filter(i => i[key] === operatorOrValue), this.name, true);
+        }
+        const op = operatorOrValue;
+        return new Collection(this.items.filter(i => {
+            const v = i[key];
+            if (op === '=' || op === '==') return v == value;
+            if (op === '===') return v === value;
+            if (op === '!=' || op === '<>') return v != value;
+            if (op === '!==') return v !== value;
+            if (op === '>') return v > value;
+            if (op === '>=') return v >= value;
+            if (op === '<') return v < value;
+            if (op === '<=') return v <= value;
+            return v === value;
+        }), this.name, true);
+    }
+    whereIn(key, arr) { return new Collection(this.items.filter(i=>arr.includes(i[key])), this.name, true); }
+    whereNotIn(key, arr) { return new Collection(this.items.filter(i=>!arr.includes(i[key])), this.name, true); }
+    whereNull(key) { return new Collection(this.items.filter(i=>i[key]==null), this.name, true); }
+    orderBy(key, direction = 'asc') {
+        const dir = String(direction).toLowerCase() === 'desc' ? -1 : 1;
+        const sorted = [...this.items].sort((a, b) => {
+            if (a[key] > b[key]) return 1 * dir;
+            if (a[key] < b[key]) return -1 * dir;
+            return 0;
+        });
+        return new Collection(sorted, this.name, true);
+    }
     whereNotNull(key) { return new Collection(this.items.filter(i=>i[key]!=null)); }
 
     whereId(value) { return this.where('id', value); } // <-- هنا
@@ -83,12 +186,85 @@ class Collection {
     having(fn) { return new Collection(this.items.filter(fn)); }
 
     // ==== Relationships ====
-    with(relation, fn=null){
-        const items = this.items.map(i=>{
-            if(i[relation] && fn) i[relation] = fn(new Collection(i[relation])).all();
-            return i;
+    with(relation, relatedOrFn = null, foreignKey = null, localKey = 'id', fn = null) {
+        // دعم تمرير مصفوفة علاقات مثل: with(['posts', 'comments'])
+        if (Array.isArray(relation)) {
+            let current = this;
+            relation.forEach(rel => {
+                current = current.with(rel);
+            });
+            return current;
+        }
+
+        // دعم تمرير كائن مثل: with({ posts: (q) => q.where('id', 1) })
+        if (relation && typeof relation === 'object') {
+            let current = this;
+            Object.entries(relation).forEach(([relName, relCallback]) => {
+                current = current.with(relName, relCallback);
+            });
+            return current;
+        }
+
+        // الحالة 1: with('posts') أو with('posts', fn)
+        if (typeof relatedOrFn === 'function' || relatedOrFn === null) {
+            const callback = relatedOrFn;
+            const registered = Collection._registry[relation]
+                || (typeof window !== 'undefined' ? window[relation] : null);
+
+            if (registered) {
+                const relatedItems = registered instanceof Collection
+                    ? registered.items
+                    : (Array.isArray(registered) ? registered : []);
+                return this._attachRelated(relation, relatedItems, foreignKey, localKey, callback);
+            }
+
+            const items = this.items.map(i => {
+                if (i[relation] && callback) {
+                    const res = callback(new Collection(i[relation]));
+                    i[relation] = res instanceof Collection ? res.items : res;
+                }
+                return i;
+            });
+            return new Collection(items, this.name, false);
+        }
+
+        // الحالة 2: تمرير Collection أو Array منفصلة للعلاقة (مثل with('posts', posts))
+        const relatedItems = relatedOrFn instanceof Collection
+            ? relatedOrFn.items
+            : (Array.isArray(relatedOrFn) ? relatedOrFn : []);
+
+        if (typeof foreignKey === 'function') {
+            fn = foreignKey;
+            foreignKey = null;
+        }
+
+        return this._attachRelated(relation, relatedItems, foreignKey, localKey, fn);
+    }
+
+    _attachRelated(relation, relatedItems, foreignKey = null, localKey = 'id', fn = null) {
+        let fk = foreignKey;
+        if (!fk && relatedItems.length > 0 && relatedItems[0] && typeof relatedItems[0] === 'object') {
+            const sample = relatedItems[0];
+            if ('user_id' in sample) {
+                fk = 'user_id';
+            } else {
+                const idKeys = Object.keys(sample).filter(k => k.endsWith('_id'));
+                fk = idKeys[0] || 'user_id';
+            }
+        }
+        fk = fk || 'user_id';
+
+        const items = this.items.map(i => {
+            const matched = relatedItems.filter(r => r && r[fk] === i[localKey]);
+            let relResult = matched;
+            if (typeof fn === 'function') {
+                const res = fn(new Collection(matched));
+                relResult = res instanceof Collection ? res.items : res;
+            }
+            return { ...i, [relation]: relResult };
         });
-        return new Collection(items);
+
+        return new Collection(items, this.name, false);
     }
 
     // ==== Joins ====
@@ -170,14 +346,9 @@ class Collection {
     // ==== Selection ====
     pluck(key) { return new Collection(this.items.map(i=>i[key])); }
 
-    select(keys) {
-        return new Collection(this.items.map(item=>{
-            const newItem = {};
-            keys.forEach(k=>{
-                if(k in item) newItem[k] = item[k];
-            });
-            return newItem;
-        }));
+    select(...keys) {
+        const cols = Array.isArray(keys[0]) ? keys[0] : keys;
+        return new Collection(this._pickColumns(this.items, cols), this.name, true);
     }
 
     unique(key) {
@@ -374,28 +545,16 @@ class Collection {
 }
 
 // ==== Helpers ====
-window.collect = (items, name='Collection') => new Collection(items, name);
-if (!window.dd) {
-window.dd = (...args) => {
-    args.forEach(a => {
-        // لو Collection بالفعل
-        if (a instanceof Collection) {
-            a.dump();
-            return;
-        }
-        // لو Array أو Object
-        if (typeof a === 'object' && a !== null) {
-            collect(a, 'Auto Collection').dump();
-            return;
-        }
-        // لو قيمة بسيطة
-        const popup = window.open("", "_blank", "width=600,height=400");
-        popup.document.body.style.fontFamily = "Menlo, Monaco, Consolas, monospace";
-        popup.document.body.style.background = "#18171B";
-        popup.document.body.style.color = "#FFA500";
-        popup.document.body.style.padding = "10px";
-        popup.document.body.textContent = a;
-    });
-    throw new Error("dd stop");
+window.collect = (items, name = 'Collection') => {
+    const resolvedName = (name === 'Collection' && typeof window !== 'undefined' && window.__lastCollectName)
+        ? window.__lastCollectName
+        : name;
+    if (typeof window !== 'undefined') {
+        window.__lastCollectName = null;
+    }
+    const instance = new Collection(items, resolvedName);
+    if (resolvedName && resolvedName !== 'Collection') {
+        Collection._registry[resolvedName] = instance;
+    }
+    return instance;
 };
-}
