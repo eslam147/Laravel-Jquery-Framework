@@ -78,7 +78,7 @@ export async function parseNamespaceAndUse(code, filePath = null) {
         // تحليل use statements (حتى لو كانت في comments أو syntax errors)
         // دعم: use App\Http\Requests\UserRequest;
         // دعم: use App/Http/Requests/UserRequest;
-        // دعم: use Vendor\Jquery-Framework\src\Controllers\Controller;
+        // دعم: use Jquery-Framework\scripts\Controller;
         if (trimmedLine.startsWith('use') && !trimmedLine.startsWith('//')) {
             const namespace = parseUse(trimmedLine);
             if (namespace) {
@@ -126,9 +126,21 @@ function resolveRelativePath(basePath, relativePath) {
     if (typeof window !== 'undefined') {
         origin = window.location.origin;
     }
+
+    // إزالة origin إذا كان basePath رابطاً كاملاً لتجنب تكراره
+    let pathOnly = cleanBasePath;
+    if (/^https?:\/\//i.test(pathOnly)) {
+        try {
+            const parsed = new URL(pathOnly);
+            origin = parsed.origin;
+            pathOnly = parsed.pathname;
+        } catch (e) {
+            // fallback
+        }
+    }
     
     // تقسيم المسارات
-    const baseParts = cleanBasePath.split('/').filter(p => p);
+    const baseParts = pathOnly.split('/').filter(p => p);
     const relativeParts = relativePath.split('/').filter(p => p);
     
     // حل relative path
