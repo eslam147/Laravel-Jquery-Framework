@@ -261,19 +261,52 @@ function attachController(Ctrl) {
     const sel = controller.selector();
     if (!sel) return;
 
-    const element = document.querySelector(sel);
-    if (!element) return;
+    const elements = Array.from(document.querySelectorAll(sel));
+    if (elements.length === 0) return;
 
     Object.getOwnPropertyNames(Object.getPrototypeOf(controller))
-        .filter(m => m !== 'constructor' && m !== 'selector')
+        .filter(m => m !== 'constructor' && m !== 'selector' && m !== 'modal')
         .forEach(method => {
             const handlerKey = `${Ctrl.name}_${method}_${sel}`;
-            if (window.eventHandlers.has(handlerKey)) return;
+            const existing = window.eventHandlers.get(handlerKey);
+            if (existing) {
+                const allBound = elements.every(el => existing.boundElements?.includes(el));
+                if (allBound) {
+                    return;
+                }
+                existing.attachEvents();
+                return;
+            }
 
             const eventHandler = new EventHandler(controller, method, sel);
             eventHandler.attachEvents();
             window.eventHandlers.set(handlerKey, eventHandler);
         });
+}
+
+function observeDomForControllers() {
+    if (typeof window === 'undefined' || typeof MutationObserver === 'undefined' || window.__jqDomObserver) {
+        return;
+    }
+
+    let scheduled = null;
+    const rebindAll = () => {
+        if (!window.controllers || window.controllers.length === 0) return;
+        for (const Ctrl of window.controllers) {
+            attachController(Ctrl);
+        }
+    };
+
+    const observer = new MutationObserver(() => {
+        if (scheduled) clearTimeout(scheduled);
+        scheduled = setTimeout(rebindAll, 50);
+    });
+
+    if (document.body) {
+        observer.observe(document.body, { childList: true, subtree: true });
+    }
+    document.addEventListener('inertia:navigate', rebindAll);
+    window.__jqDomObserver = observer;
 }
 // دالة لاكتشاف جميع Controllers في المجلد تلقائياً
 async function discoverControllers() {
@@ -437,6 +470,7 @@ async function loadControllers() {
         window.controllers = controllers || [];
         window.controllersLoaded = true;
         new Controller(true);
+        observeDomForControllers();
         enableFocusHotReload();
     } catch (error) {
         console.error('Error loading controllers:', error);
