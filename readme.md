@@ -7,11 +7,13 @@ It helps organize JavaScript code in large projects by providing a clear **MVC a
 
 ## 🚀 Key Features
 
-* **MVC Architecture**: Organize code into Controllers and Requests for easier maintenance.
+* **MVC Architecture**: Organize code into Controllers and Requests using ES Modules (`import`).
+* **Hot Reload**: Automatic live reload of Controller files on save without refreshing the page.
+* **Interactive `dd()` Debugger**: Dedicated dark popup window with syntax highlighting and collapsible tree nodes (`▼` / `▶`).
 * **Smart Routing**: Laravel-like routing system that automatically binds DOM events.
 * **Localization (i18n)**: Built-in multi-language support (ar, en) with programmatic access to validation messages.
 * **Dynamic Views**: Load and render Blade views via AJAX with easy data passing.
-* **Artisan Integration**: CLI commands for scaffolding and publishing framework files.
+* **Artisan Integration**: CLI commands (`node artisanJs`) for scaffolding and publishing framework files.
 
 ---
 
@@ -31,8 +33,8 @@ php artisan jquery:publish
 
 ### 3. Add boot Script in Resource File
 
-```bash
-<script type="module" src="{{ asset('Jquery-Framework/scripts/boot.js') }}"></script>
+```html
+<script type="module" src="{{ asset('jquery-framework/scripts/boot.js') }}"></script>
 ```
 
 ### 4. Add meta csrf tag in Resource File head
@@ -176,16 +178,15 @@ node artisanJs delete:request Auth/LoginRequest
 ## 📝 Example Controller
 
 ```javascript
-namespace App\\Http\\Controllers;
-use Jquery-Framework\\scripts\\Controller;
+import Controller from '../../../../jquery-framework/scripts/Controller.js';
 
 class ButtonController extends Controller {
 
-    public function selector() {
+    selector() {
         return '.button'; // or '#button' if created with --id
     }
 
-    public function click(request, id, variation_id = null) {
+    click(request, id, variation_id = null) {
         console.log('ID:', id);
         console.log('Variation ID:', variation_id);
 
@@ -227,7 +228,7 @@ Fully integrated **Bootstrap 5 modal system** with automatic detection and openi
 With parameters:
 
 ```javascript
-public function click(id) {
+click(id) {
     return view('modal1', '#modal-content', compact('id'));
 }
 ```
@@ -235,7 +236,7 @@ public function click(id) {
 Without parameters:
 
 ```javascript
-public function click() {
+click() {
     return view('modal2', '#modal-content');
 }
 ```
@@ -253,7 +254,7 @@ public function click() {
 ## modal() Method
 
 ```javascript
-public function modal() {
+modal() {
     return '#modal1';
 }
 ```
@@ -261,7 +262,7 @@ public function modal() {
 or
 
 ```javascript
-public function modal() {
+modal() {
     return '.modal1';
 }
 ```
@@ -379,7 +380,7 @@ const usersArray = [
 
 ```javascript
 // البحث عن جميع المستخدمين بـ id = 2
-const result = collect(usersArray).where('id', 2).all();
+const result = collect(usersArray).where('id', 2).get();
 // ↓ النتيجة: [{ id: 2, name: 'ali', ... }]
 ```
 
@@ -387,7 +388,7 @@ const result = collect(usersArray).where('id', 2).all();
 
 ```javascript
 // البحث عن المستخدمين بـ id 1 أو 3
-const result = collect(usersArray).whereIn('id', [1, 3]).all();
+const result = collect(usersArray).whereIn('id', [1, 3]).get();
 // ↓ النتيجة: [{ id: 1, name: 'eslam', ... }, { id: 3, name: 'sara', ... }]
 ```
 
@@ -395,7 +396,7 @@ const result = collect(usersArray).whereIn('id', [1, 3]).all();
 
 ```javascript
 // البحث عن المستخدمين ما عدا id 1 و 3
-const result = collect(usersArray).whereNotIn('id', [1, 3]).all();
+const result = collect(usersArray).whereNotIn('id', [1, 3]).get();
 // ↓ النتيجة: [{ id: 2, name: 'ali', ... }]
 ```
 
@@ -403,7 +404,7 @@ const result = collect(usersArray).whereNotIn('id', [1, 3]).all();
 
 ```javascript
 // البحث عن المستخدمين بدون deleted_at
-const result = collect(usersArray).whereNull('deleted_at').all();
+const result = collect(usersArray).whereNull('deleted_at').get();
 // ↓ النتيجة: جميع المستخدمين (لأن جميعهم بدون deleted_at)
 ```
 
@@ -411,7 +412,7 @@ const result = collect(usersArray).whereNull('deleted_at').all();
 
 ```javascript
 // البحث عن المستخدمين الذين لديهم email
-const result = collect(usersArray).whereNotNull('email').all();
+const result = collect(usersArray).whereNotNull('email').get();
 // ↓ النتيجة: جميع المستخدمين
 ```
 
@@ -421,7 +422,7 @@ const result = collect(usersArray).whereNotNull('email').all();
 // البحث عن المستخدمين الذين لديهم منشورات
 const result = collect(usersArray).whereHas('posts', function(query) {
     return query.isNotEmpty();
-}).all();
+}).get();
 // ↓ النتيجة: جميع المستخدمين (جميعهم لديهم منشورات)
 ```
 
@@ -431,7 +432,7 @@ const result = collect(usersArray).whereHas('posts', function(query) {
 // البحث عن المستخدمين الذين ليس لديهم منشور بعنوان 'post 1'
 const result = collect(usersArray).whereDoesntHave('posts', function(query) {
     return query.where('title', 'post 1');
-}).all();
+}).get();
 
 // ↓ النتيجة:
 // [
@@ -464,7 +465,7 @@ const emails = collect(usersArray).pluck('email').all();
 
 ```javascript
 // اختيار فقط id و name من كل مستخدم
-const result = collect(usersArray).select(['id', 'name']).all();
+const result = collect(usersArray).select(['id', 'name']).get();
 // ↓ النتيجة:
 // [
 //     { id: 1, name: 'eslam' },
@@ -567,8 +568,8 @@ const result = users.leftJoin(posts, 'id', 'user_id').all();
 ```javascript
 // تحميل المنشورات ومعالجتها
 const result = collect(usersArray).with('posts', function(posts) {
-    return posts.where('user_id', 1).all();
-}).all();
+    return posts.where('user_id', 1).get();
+}).get();
 ```
 
 ---
@@ -613,7 +614,7 @@ const minimum = posts.min('likes');
 
 ```javascript
 // لا توجد method count مباشرة، لكن يمكن:
-const count = collect(usersArray).all().length;
+const count = collect(usersArray).all().items.length;
 // ↓ النتيجة: 3
 ```
 
@@ -705,12 +706,33 @@ const merged = collect([1, 2]).merge([3, 4]).all();
 // ↓ النتيجة: [1, 2, 3, 4]
 ```
 
-#### **6. dd() - عرض وإيقاف التنفيذ**
+#### **6. dd() - عرض البيانات في نافذة مستقلة**
+
+تتوفر دالة `dd(...args)` عالمياً (في Controllers وفي Console المتصفح) وتفتح نافذة مستقلة بتصميم داكن مع تلوين القيم ومثلثات الطي والفتح (`▼` / `▶`) وأزرار `Expand All` و `Collapse All`، بالإضافة إلى طباعتها في الـ Console:
 
 ```javascript
-// يفتح نافذة جديدة لعرض البيانات بشكل منسق
-collect(usersArray).dd();
+// عرض أي قيمة أو مصفوفة أو Collection في نافذة dd()
+dd(usersArray);
+dd(collect(usersArray).whereIn('id', [1, 3]).orderBy('id', 'desc').get());
 ```
+
+---
+
+### ⚖️ الفرق بين `all()` و `get()` في Collection
+
+| وجه المقارنة | `all()` | `get()` |
+|--------------|---------|---------|
+| **أين تُستدعى؟** | مباشرة: `collect(users).all()` أو `Collection.all(users)` | بعد بناء الاستعلام: `collect(users).where(...).orderBy(...).get()` |
+| **الشروط والترتيب (`where`, `orderBy`)** | لا تُمرَّر معها (استدعاؤها بعد `where`/`orderBy`/`select` يرمي خطأ) | تُبنى قبلها بحرية كاملة |
+| **اختيار أعمدة محددة (`select`)** | تجلب الكل أو تقبل مصفوفة أعمدة: `all(['id', 'name'])` | مثالية مع `select(['id', 'name'])` أو `get(['id', 'name'])` |
+| **نوع الناتج** | `Collection` | `Collection` (أو العنصر عند تمرير فهرس `get(0)`) |
+
+---
+
+### 🔥 التحديث التلقائي (Hot Reload) وتتبع الأخطاء
+
+- **Hot Reload**: أي تعديل على ملفات الـ Controllers داخل `public/Jquery-Framework/app/Http/Controllers` يتم اكتشافه تلقائياً عبر `/api/controllers/versions` وإعادة تحميله وربط أحداثه في المتصفح دون الحاجة لعمل Refresh.
+- **Console Error Logging**: جميع الأخطاء البرمجية داخل دوال الـ Controllers أو الـ Requests تُطبع تلقائياً في الـ Console عبر `console.error`.
 
 ---
 
@@ -739,7 +761,7 @@ const user = collect(usersArray)
         posts: collect(u.posts)
             .where('user_id', u.id)
             .sortByDesc('id')
-            .all()
+            .get()
     }))
     .first();
 ```
@@ -773,4 +795,6 @@ const stats = collect(usersArray)
 | `last()` | الحصول على الأخير | العنصر |
 | `count()` | عد العناصر | رقم |
 | `sum()` | جمع القيم | رقم |
-| `all()` | الحصول على المصفوفة الكاملة | Array |
+| `all()` | جلب كل العناصر مباشرة (دون شروط) | Collection |
+| `get()` | تنفيذ الاستعلام بعد `where` / `orderBy` / `select` | Collection |
+| `orderBy()` | ترتيب العناصر تصاعدياً أو تنازلياً | Collection |
