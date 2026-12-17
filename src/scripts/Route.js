@@ -197,19 +197,23 @@ class Route {
      * @param {Object} options - خيارات
      */
     static async sendRequest(method, url, data = {}, options = {}) {
-        const groupOptions = this.getCurrentGroupOptions();
+        const groupOptions = this.getCurrentGroupOptions() || {};
         const pasepath = window.appConfig.basePath;
         // check if url is starts with http or https
         if(url.startsWith('http') || url.startsWith('https')){
             url = url;
         } else {
-            url = groupOptions.prefix ?  pasepath + groupOptions.prefix + url : pasepath + url;
+            url = groupOptions?.prefix ? pasepath + groupOptions.prefix + url : pasepath + url;
         }
+        const csrfToken = typeof document !== 'undefined'
+            ? document.querySelector('meta[name="csrf-token"]')?.getAttribute('content')
+            : null;
         const config = {
             method: method,
             headers: {
                 'Content-Type': 'application/json',
                 'Accept': 'application/json',
+                ...(csrfToken ? { 'X-CSRF-TOKEN': csrfToken } : {}),
                 ...options.headers
             },
             ...options
