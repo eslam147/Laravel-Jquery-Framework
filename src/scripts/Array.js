@@ -375,6 +375,7 @@ class Collection {
 
 // ==== Helpers ====
 window.collect = (items, name='Collection') => new Collection(items, name);
+if (!window.dd) {
 window.dd = (...args) => {
     args.forEach(a => {
         // لو Collection بالفعل
@@ -397,3 +398,4 @@ window.dd = (...args) => {
     });
     throw new Error("dd stop");
 };
+}
