@@ -207,16 +207,16 @@ export class EventHandler {
                                 const RequestModule = await import(reqUrl);
                                 RequestClass = RequestModule.default;
                             } catch (importError) {
-                                const RequestModule = await import(getPath('base', `Jquery-Framework/scripts/Requests/Request.js`));
+                                const RequestModule = await import(getPath('base', `jquery-framework/scripts/Requests/Request.js`));
                                 RequestClass = RequestModule.default;
                             }
                         }
-                        request = new RequestClass(this.selector);
+                        request = new RequestClass(target);
                     } else {
                         // إذا لم يكن هناك RequestClassName، استخدم Request عادي (بدون فاليديشن)
-                        const RequestModule = await import(getPath('base', `Jquery-Framework/scripts/Requests/Request.js`));
+                        const RequestModule = await import(getPath('base', `jquery-framework/scripts/Requests/Request.js`));
                         const RequestClass = RequestModule.default;
-                        request = new RequestClass(this.selector);
+                        request = new RequestClass(target);
                     }
                     // التأكد من وجود request
                     if (!request) {
@@ -298,7 +298,7 @@ export class EventHandler {
                     }
                 } catch (err) {
                     console.error(`[${this.controller?.constructor?.name || 'Controller'}.${this.method}] Error:`, err);
-                    await this.fallbackRequest(err);
+                    await this.fallbackRequest(err, target);
                 }
                 return;
             }
@@ -337,29 +337,33 @@ export class EventHandler {
                 // محاولة استخدام Request من global scope أولاً (من use statement)
                 let RequestClass = null;
                 
-                if (typeof window !== 'undefined' && window[RequestClassName]) {
+                if (typeof window !== 'undefined' && typeof window[RequestClassName] === 'function') {
                     RequestClass = window[RequestClassName];
-                } else if (typeof globalThis !== 'undefined' && globalThis[RequestClassName]) {
+                } else if (typeof globalThis !== 'undefined' && typeof globalThis[RequestClassName] === 'function') {
                     RequestClass = globalThis[RequestClassName];
                 }                
                 // إذا لم يكن موجوداً في global scope، استورده من الملف
-                if (!RequestClass) {
+                if (typeof RequestClass !== 'function') {
                     try {
                         const reqVer = window.__jqRequestVersions?.[`${RequestClassName}.js`] || '';
                         const reqUrl = getPath('app', `Http/Requests/${RequestClassName}.js`) + (reqVer ? `?v=${reqVer}` : '');
                         const RequestModule = await import(reqUrl);
                         RequestClass = RequestModule.default;
                     } catch (importError) {
-                        const RequestModule = await import(getPath('base', `Jquery-Framework/scripts/Requests/Request.js`));
+                        const RequestModule = await import(getPath('base', `jquery-framework/scripts/Requests/Request.js`));
                         RequestClass = RequestModule.default;
                     }
                 }
-                request = new RequestClass(this.selector);
+                if (typeof RequestClass !== 'function') {
+                    const RequestModule = await import(getPath('base', `jquery-framework/scripts/Requests/Request.js`));
+                    RequestClass = RequestModule.default;
+                }
+                request = new RequestClass(target);
             } else {
                 // إذا لم يكن هناك RequestClassName، استخدم Request عادي (بدون فاليديشن)
-                const RequestModule = await import(getPath('base', `Jquery-Framework/scripts/Requests/Request.js`));
+                const RequestModule = await import(getPath('base', `jquery-framework/scripts/Requests/Request.js`));
                 const RequestClass = RequestModule.default;
-                request = new RequestClass(this.selector);
+                request = new RequestClass(target);
             }
             // التأكد من وجود request
             if (!request) {
@@ -409,7 +413,7 @@ export class EventHandler {
             }
         } catch (err) {
             console.error(`[${this.controller?.constructor?.name || 'Controller'}.${this.method}] Error:`, err);
-            await this.fallbackRequest(err);
+            await this.fallbackRequest(err, target);
         }
     }
     handleAuthorizeError(message){
@@ -456,9 +460,9 @@ export class EventHandler {
             params.forEach(paramName => {
                 if(!paramName) return;
                 
-                // تخطي request و event (سيتم تمريرهما بشكل خاص)
-                if(paramName === 'request' || paramName.toLowerCase() === 'request') {
-                    paramNames.push('request');
+                // تخطي request و RequestClassName و event (سيتم تمريرهم بشكل خاص)
+                if(paramName === 'request' || paramName.toLowerCase() === 'request' || (RequestClassName && paramName === RequestClassName)) {
+                    paramNames.push(paramName);
                     paramValues.push(request);
                 } else if(paramName === 'event') {
                     paramNames.push('event');
@@ -554,15 +558,15 @@ export class EventHandler {
         return null;
     }
     // Fallback في حالة فشل إنشاء Request
-    async fallbackRequest(err) {
+    async fallbackRequest(err, targetElement = null) {
         try {
-            const RequestModule = await import(getPath('base', `Jquery-Framework/scripts/Requests/Request.js`));
+            const RequestModule = await import(getPath('base', `jquery-framework/scripts/Requests/Request.js`));
             const RequestClass = RequestModule.default;
             // التأكد من وجود selector
             if (!this.selector) {
                 return;
             }
-            const request = new RequestClass(this.selector);
+            const request = new RequestClass(targetElement || this.element || this.selector);
             // التأكد من وجود request و errors
             if (!request) {
                 return;
