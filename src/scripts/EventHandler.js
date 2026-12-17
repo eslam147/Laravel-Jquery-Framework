@@ -305,6 +305,7 @@ export class EventHandler {
                         return result;
                     }
                 } catch (err) {
+                    console.error(`[${this.controller?.constructor?.name || 'Controller'}.${this.method}] Error:`, err);
                     await this.fallbackRequest(err);
                 }
                 return;
@@ -413,6 +414,7 @@ export class EventHandler {
                 return result;
             }
         } catch (err) {
+            console.error(`[${this.controller?.constructor?.name || 'Controller'}.${this.method}] Error:`, err);
             await this.fallbackRequest(err);
         }
     }
@@ -520,7 +522,7 @@ export class EventHandler {
             const result = wrappedMethod.apply(this.controller, paramValues);
             return result;
         } catch (err) {
-            // Silent error handling
+            console.error(`[${this.controller?.constructor?.name || 'Controller'}.${this.method}] Error:`, err);
             return null;
         }
     }
@@ -578,7 +580,7 @@ export class EventHandler {
             this.controller.request = request;
             await this.executeMethod(request, null, null);
         } catch (fallbackErr) {
-            // Silent error handling
+            console.error(`[${this.controller?.constructor?.name || 'Controller'}.${this.method}] Fallback Error:`, fallbackErr);
         }
     }
     // فتح الـ modal
