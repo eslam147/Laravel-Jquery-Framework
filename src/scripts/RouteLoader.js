@@ -12,7 +12,7 @@ export async function loadRoutes() {
         const routesPath = getPath('base', 'Jquery-Framework/routes/web.js');
         
         // قراءة ملف routes
-        const response = await fetch(routesPath);
+        const response = await fetch(routesPath, { cache: 'no-store' });
         if (!response.ok) {
             return;
         }
