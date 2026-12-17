@@ -50,6 +50,12 @@ function convertNamespaceAndUseToImports(code, imports, filePath) {
             // مثال: "    public function selector() {" -> "    selector() {"
             convertedLine = convertedLine.replace(/(\s*)(public|private|protected)\s+function\s+/, '$1');
         }
+
+        // تسجيل اسم المتغير تلقائياً عند استخدام collect(...) لدعم with('posts') بدون تمرير المتغير
+        convertedLine = convertedLine.replace(
+            /^(\s*(?:const|let|var)\s+([a-zA-Z_$][a-zA-Z0-9_$]*)\s*=\s*)collect\(/,
+            "$1(window.__lastCollectName = '$2') && collect("
+        );
         
         convertedLines.push(convertedLine);
     }
