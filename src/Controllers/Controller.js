@@ -1,9 +1,9 @@
 // استيراد دالة getPath من الملف المشترك
-import { getPath } from '../js/pathHelper.js';
+import { getPath } from './pathHelper.js';
 // استيراد EventHandler لمعالجة الأحداث
-import { EventHandler } from '../js/EventHandler.js';
+import { EventHandler } from './EventHandler.js';
 // استيراد helper لتحليل namespace و use statements
-import { parseNamespaceAndUse } from '../js/namespaceHelper.js';
+import { parseNamespaceAndUse } from './namespaceHelper.js';
 // دالة لتحويل namespace و use statements إلى imports صحيحة
 function convertNamespaceAndUseToImports(code, imports, filePath) {
     const lines = code.split('\n');
@@ -149,9 +149,21 @@ function resolveRelativePath(basePath, relativePath) {
     if (typeof window !== 'undefined') {
         origin = window.location.origin;
     }
+
+    // إزالة origin إذا كان basePath رابطاً كاملاً لتجنب تكراره
+    let pathOnly = cleanBasePath;
+    if (/^https?:\/\//i.test(pathOnly)) {
+        try {
+            const parsed = new URL(pathOnly);
+            origin = parsed.origin;
+            pathOnly = parsed.pathname;
+        } catch (e) {
+            // fallback
+        }
+    }
     
     // تقسيم المسارات
-    const baseParts = cleanBasePath.split('/').filter(p => p);
+    const baseParts = pathOnly.split('/').filter(p => p);
     const relativeParts = relativePath.split('/').filter(p => p);
     // حل relative path
     for (const part of relativeParts) {
@@ -210,36 +222,51 @@ class Controller {
                 window.eventHandlers = new Map();
             }
             for (const Ctrl of window.controllers) {
-                if (typeof Ctrl !== 'function' || Ctrl === Controller) continue;
-                
-                // 1️⃣ إنشاء instance
-                const controller = new Ctrl();
-                // 2️⃣ التأكد من وجود selector
-                if (!controller.selector || typeof controller.selector !== 'function') continue;
-        
-                const sel = controller.selector();
-                if (!sel) continue;
-        
-                const element = document.querySelector(sel);
-                if (!element) continue;
-        
-                // 3️⃣ ربط methods بالأحداث
-                Object.getOwnPropertyNames(Object.getPrototypeOf(controller))
-                    .filter(m => m !== 'constructor' && m !== 'selector')
-                    .forEach(method => {
-        
-                        const handlerKey = `${Ctrl.name}_${method}_${sel}`;
-        
-                        if (window.eventHandlers.has(handlerKey)) return;
-        
-                        const eventHandler = new EventHandler(controller, method, sel);
-                        eventHandler.attachEvents();
-        
-                        window.eventHandlers.set(handlerKey, eventHandler);
-                    });
+                attachController(Ctrl);
             }
         }
     }
+}
+
+function detachController(controllerName) {
+    if (!window.eventHandlers) return;
+    const prefix = `${controllerName}_`;
+    for (const [key, handler] of Array.from(window.eventHandlers.entries())) {
+        if (key.startsWith(prefix)) {
+            if (typeof handler.detachEvents === 'function') {
+                handler.detachEvents();
+            }
+            window.eventHandlers.delete(key);
+        }
+    }
+}
+
+function attachController(Ctrl) {
+    if (typeof Ctrl !== 'function' || Ctrl === Controller) return;
+
+    if (!window.eventHandlers) {
+        window.eventHandlers = new Map();
+    }
+
+    const controller = new Ctrl();
+    if (!controller.selector || typeof controller.selector !== 'function') return;
+
+    const sel = controller.selector();
+    if (!sel) return;
+
+    const element = document.querySelector(sel);
+    if (!element) return;
+
+    Object.getOwnPropertyNames(Object.getPrototypeOf(controller))
+        .filter(m => m !== 'constructor' && m !== 'selector')
+        .forEach(method => {
+            const handlerKey = `${Ctrl.name}_${method}_${sel}`;
+            if (window.eventHandlers.has(handlerKey)) return;
+
+            const eventHandler = new EventHandler(controller, method, sel);
+            eventHandler.attachEvents();
+            window.eventHandlers.set(handlerKey, eventHandler);
+        });
 }
 // دالة لاكتشاف جميع Controllers في المجلد تلقائياً
 async function discoverControllers() {
@@ -278,7 +305,7 @@ async function discoverControllers() {
             let fileCode = null;
             let imports = {};    
             try {
-                const fileResponse = await fetch(controllerFilePath);
+                const fileResponse = await fetch(controllerFilePath, { cache: 'no-store' });
                 if (fileResponse.ok) {
                     fileCode = await fileResponse.text();
                     // تحليل namespace و use statements من الكود
@@ -403,12 +430,100 @@ async function loadControllers() {
         window.controllers = controllers || [];
         window.controllersLoaded = true;
         new Controller(true);
+        startControllerHotReload();
     } catch (error) {
         console.error('Error loading controllers:', error);
         window.controllers = [];
     } finally {
         window.controllersLoading = false;
     }
+}
+
+async function reloadControllerFile(controllerName) {
+    const controllersPath = `${window.location.origin}/Jquery-Framework/app/Http/Controllers/`;
+    const controllerFilePath = `${controllersPath}${controllerName}.js`;
+
+    const fileResponse = await fetch(controllerFilePath, { cache: 'no-store' });
+    if (!fileResponse.ok) return;
+
+    const fileCode = await fileResponse.text();
+    const imports = await parseNamespaceAndUse(fileCode, controllerFilePath);
+
+    for (const [name, value] of Object.entries(imports)) {
+        if (typeof window !== 'undefined') window[name] = value;
+        if (typeof globalThis !== 'undefined') globalThis[name] = value;
+    }
+
+    const convertedCode = convertNamespaceAndUseToImports(fileCode, imports, controllerFilePath);
+    const blob = new Blob([convertedCode], { type: 'application/javascript' });
+    const blobUrl = URL.createObjectURL(blob);
+
+    try {
+        const module = await import(blobUrl);
+        URL.revokeObjectURL(blobUrl);
+
+        detachController(controllerName);
+
+        const loaded = [];
+        if (module.default) {
+            module.default.prototype.useStatements = imports;
+            loaded.push(module.default);
+        }
+        Object.keys(module).forEach((key) => {
+            const value = module[key];
+            if (value && typeof value === 'function' && value.prototype && value !== Controller && !loaded.includes(value)) {
+                value.prototype.useStatements = imports;
+                loaded.push(value);
+            }
+        });
+
+        loaded.forEach((Ctrl) => {
+            detachController(Ctrl.name);
+            attachController(Ctrl);
+        });
+
+        if (loaded.length > 0) {
+            window.controllers = (window.controllers || []).filter((c) => c.name !== controllerName && !loaded.some((n) => n.name === c.name));
+            window.controllers.push(...loaded);
+            console.info(`🔄 Hot-reloaded ${controllerName}`);
+        }
+    } catch (err) {
+        URL.revokeObjectURL(blobUrl);
+        console.error(`Hot-reload error for ${controllerName}:`, err);
+    }
+}
+
+function startControllerHotReload(intervalMs = 1000) {
+    if (typeof window === 'undefined' || window.__controllerHotReloadTimer) return;
+
+    const versionsUrl = '/api/controllers/versions';
+    window.__controllerVersions = null;
+
+    const checkUpdates = async () => {
+        try {
+            const res = await fetch(versionsUrl, { cache: 'no-store' });
+            if (!res.ok) return;
+            const latest = await res.json();
+
+            if (!window.__controllerVersions) {
+                window.__controllerVersions = latest;
+                return;
+            }
+
+            for (const [fileName, mtime] of Object.entries(latest)) {
+                if (window.__controllerVersions[fileName] !== mtime) {
+                    window.__controllerVersions[fileName] = mtime;
+                    const controllerName = fileName.replace('.js', '');
+                    await reloadControllerFile(controllerName);
+                }
+            }
+        } catch (e) {
+            // Silent fail while server restarts
+        }
+    };
+
+    checkUpdates();
+    window.__controllerHotReloadTimer = setInterval(checkUpdates, intervalMs);
 }
 
 export { loadControllers };
