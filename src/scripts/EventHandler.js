@@ -6,85 +6,74 @@ export class EventHandler {
         this.controller = controller;
         this.method = method;
         this.selector = selector;
-        this.element = document.querySelector(selector);
+        this.elements = Array.from(document.querySelectorAll(selector));
+        this.element = this.elements[0] || null;
+        this.boundElements = [];
         this.eventHandler = null; // حفظ الـ handler function لإزالته لاحقاً
         this.eventName = null; // حفظ اسم الحدث
     }
 
-    // ربط الأحداث بالعناصر
+    // ربط الأحداث بجميع العناصر المطابقة للـ selector
     attachEvents() {
-        if (!this.element) return;
+        const elements = Array.from(document.querySelectorAll(this.selector));
+        if (elements.length === 0) return;
+        this.elements = elements;
+        this.element = elements[0];
 
         // تحديد نوع الحدث بناءً على اسم الـ method
         const eventName = this.getEventName(this.method);
-        
         if (!eventName) {
             return;
         }
 
-        // للـ scroll event، يمكن ربطه على window أو العنصر نفسه
-        const targetElement = (eventName === 'scroll' && this.selector === '.example-scroll') 
-            ? this.element 
-            : this.element;
-
-        // إنشاء مفتاح فريد للتحقق من ربط الحدث
         const eventKey = `__event_${this.selector}_${this.method}_${eventName}`;
-        
-        // التحقق من أن الحدث لم يتم ربطه من قبل على هذا العنصر
-        if (targetElement[eventKey]) {
-            return; // الحدث مربوط بالفعل
+
+        if (!this.eventHandler) {
+            this.eventHandler = async (e) => {
+                if (!e) return;
+                if (eventName !== 'scroll' && eventName !== 'dblclick' && eventName !== 'click' && !e.target) return;
+
+                if ((eventName === 'dblclick' || eventName === 'click') && !e.target && e.currentTarget) {
+                    e.target = e.currentTarget;
+                }
+
+                if (eventName === 'dblclick' && !e.target) {
+                    e.target = e.currentTarget || this.element;
+                }
+
+                if (eventName === 'submit') {
+                    const form = e.target.closest('form');
+                    if (!form) return;
+                    e.preventDefault();
+                }
+
+                await this.handleEvent(e, eventName);
+            };
         }
 
-        // إزالة الـ listener السابق إذا كان موجوداً (للأمان)
-        if (this.eventHandler && this.eventName) {
-            targetElement.removeEventListener(this.eventName, this.eventHandler);
-        }
-
-        // إنشاء الـ handler function
-        this.eventHandler = async (e) => {
-            // للـ scroll event، قد لا يكون هناك target
-            if (!e) return;
-            
-            // التأكد من وجود بيانات في الحدث (لكن scroll قد لا يكون له target)
-            // للـ dblclick و click، e.target قد يكون null في بعض الحالات النادرة
-            if (eventName !== 'scroll' && eventName !== 'dblclick' && eventName !== 'click' && !e.target) return;
-            
-            // للـ dblclick و click، استخدم e.currentTarget إذا لم يكن e.target موجوداً
-            if ((eventName === 'dblclick' || eventName === 'click') && !e.target && e.currentTarget) {
-                e.target = e.currentTarget;
-            }
-            
-            // للـ dblclick، التأكد من أن e.target موجود
-            if (eventName === 'dblclick' && !e.target) {
-                e.target = e.currentTarget || this.element;
-            }
-
-            // للـ submit، التأكد من وجود form
-            if (eventName === 'submit') {
-                const form = e.target.closest('form');
-                if (!form) return;
-                e.preventDefault();
-            }
-            // للـ click، نستدعي handleEvent أولاً
-            await this.handleEvent(e, eventName);
-        };
-
-        // حفظ اسم الحدث
         this.eventName = eventName;
 
-        // ربط الحدث
-        targetElement.addEventListener(eventName, this.eventHandler);
-        
-        // وضع علامة أن الحدث مربوط
-        targetElement[eventKey] = true;
+        elements.forEach((targetElement) => {
+            if (targetElement[eventKey]) {
+                return;
+            }
+            targetElement.addEventListener(eventName, this.eventHandler);
+            targetElement[eventKey] = true;
+            if (!this.boundElements.includes(targetElement)) {
+                this.boundElements.push(targetElement);
+            }
+        });
     }
 
     // إزالة الحدث عند إعادة التحميل (Hot Reload)
     detachEvents() {
-        if (!this.element || !this.eventName || !this.eventHandler) return;
-        this.element.removeEventListener(this.eventName, this.eventHandler);
+        if (!this.eventName || !this.eventHandler) return;
         const eventKey = `__event_${this.selector}_${this.method}_${this.eventName}`;
-        delete this.element[eventKey];
+        this.boundElements.forEach((el) => {
+            el.removeEventListener(this.eventName, this.eventHandler);
+            delete el[eventKey];
+        });
+        this.boundElements = [];
         this.eventHandler = null;
     }
 
