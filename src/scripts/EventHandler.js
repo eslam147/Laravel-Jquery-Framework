@@ -213,7 +213,9 @@ export class EventHandler {
                         // إذا لم يكن موجوداً في global scope، استورده من الملف
                         if (!RequestClass) {
                             try {
-                                const RequestModule = await import(getPath('app', `Http/Requests/${RequestClassName}.js`));
+                                const reqVer = window.__jqRequestVersions?.[`${RequestClassName}.js`] || '';
+                                const reqUrl = getPath('app', `Http/Requests/${RequestClassName}.js`) + (reqVer ? `?v=${reqVer}` : '');
+                                const RequestModule = await import(reqUrl);
                                 RequestClass = RequestModule.default;
                             } catch (importError) {
                                 const RequestModule = await import(getPath('base', `Jquery-Framework/scripts/Requests/Request.js`));
@@ -302,6 +304,7 @@ export class EventHandler {
                                 }
                             });
                         }
+                        const result = await this.executeMethod(request, RequestClassName, event);
                         return result;
                     }
                 } catch (err) {
@@ -353,7 +356,9 @@ export class EventHandler {
                 // إذا لم يكن موجوداً في global scope، استورده من الملف
                 if (!RequestClass) {
                     try {
-                        const RequestModule = await import(getPath('app', `Http/Requests/${RequestClassName}.js`));
+                        const reqVer = window.__jqRequestVersions?.[`${RequestClassName}.js`] || '';
+                        const reqUrl = getPath('app', `Http/Requests/${RequestClassName}.js`) + (reqVer ? `?v=${reqVer}` : '');
+                        const RequestModule = await import(reqUrl);
                         RequestClass = RequestModule.default;
                     } catch (importError) {
                         const RequestModule = await import(getPath('base', `Jquery-Framework/scripts/Requests/Request.js`));
