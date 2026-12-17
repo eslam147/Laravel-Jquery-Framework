@@ -217,6 +217,20 @@ async function view(path, mount, data) {
         },
         body: safeBody
     });
+    const contentType = response.headers.get('content-type') || '';
+    if (contentType.includes('application/json')) {
+        const payload = await response.json();
+        if (payload && payload.component && typeof window !== 'undefined' && typeof window.__jqViewRenderer === 'function') {
+            window.__jqViewRenderer(payload.component, el, payload.data || {});
+            if (typeof currentController !== 'undefined' && currentController.modal && currentController.modal != undefined) {
+                const modalSelector = currentController.modal();
+                if (modalSelector && currentController.request) {
+                    setTimeout(() => $(modalSelector).modal('show'), 20);
+                }
+            }
+            return;
+        }
+    }
     const html = await response.text();
     el.innerHTML = html;
     if(currentController.modal && currentController.modal != undefined) {
