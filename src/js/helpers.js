@@ -358,6 +358,9 @@ function formatDdValue(value, seen = new WeakSet(), depth = 0) {
     if (typeof value === 'function') return `<span class="dd-fn">${escapeHtml(value.toString())}</span>`;
 
     if (typeof value === 'object') {
+        if (value.constructor && value.constructor.name === 'Collection' && 'items' in value) {
+            value = value.items;
+        }
         if (seen.has(value)) {
             return '<span class="dd-circular">[Circular]</span>';
         }
