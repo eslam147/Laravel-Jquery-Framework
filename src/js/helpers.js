@@ -342,6 +342,97 @@ function getPath(type, relativePath = '') {
     return relativePath ? base + relativePath : base;
 }
 
+function formatDdValue(value) {
+    const escapeHtml = (str) => String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
+    if (value === null) return '<span style="color:#ff7b72;">null</span>';
+    if (value === undefined) return '<span style="color:#ff7b72;">undefined</span>';
+    if (typeof value === 'string') return `<span style="color:#a5d6ff;">"${escapeHtml(value)}"</span>`;
+    if (typeof value === 'number') return `<span style="color:#79c0ff;">${value}</span>`;
+    if (typeof value === 'boolean') return `<span style="color:#ff7b72;">${value}</span>`;
+    if (typeof value === 'function') return `<span style="color:#d2a8ff;">${escapeHtml(value.toString())}</span>`;
+
+    const seen = new WeakSet();
+    try {
+        const json = JSON.stringify(value, (key, val) => {
+            if (typeof val === 'object' && val !== null) {
+                if (seen.has(val)) return '[Circular]';
+                seen.add(val);
+            }
+            if (typeof val === 'function') return `[Function: ${val.name || 'anonymous'}]`;
+            return val;
+        }, 2);
+        return `<span style="color:#c9d1d9;">${escapeHtml(json)}</span>`;
+    } catch (e) {
+        return `<span style="color:#c9d1d9;">${escapeHtml(String(value))}</span>`;
+    }
+}
+
+function dd(...args) {
+    console.log(...args);
+
+    const itemsHtml = (args.length ? args : [undefined]).map((arg, index) => `
+        <div style="background:#161b22;border:1px solid #30363d;border-radius:8px;margin-bottom:12px;overflow:hidden;">
+            <div style="background:#21262d;padding:6px 12px;font-size:12px;color:#8b949e;border-bottom:1px solid #30363d;">
+                #${index + 1} (${arg === null ? 'null' : Array.isArray(arg) ? 'array' : typeof arg})
+            </div>
+            <pre style="margin:0;padding:14px;overflow:auto;line-height:1.5;white-space:pre-wrap;word-break:break-word;">${formatDdValue(arg)}</pre>
+        </div>
+    `).join('');
+
+    const contentHtml = `
+        <div style="max-width:960px;margin:0 auto;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid #30363d;">
+                <div style="display:flex;align-items:center;gap:10px;">
+                    <span style="background:#f85149;color:#fff;font-weight:700;padding:2px 8px;border-radius:4px;font-size:13px;">dd()</span>
+                    <span style="color:#8b949e;font-size:13px;">Dump &amp; Die</span>
+                </div>
+                <button type="button" onclick="window.close()" style="background:#21262d;color:#c9d1d9;border:1px solid #30363d;border-radius:6px;padding:4px 12px;cursor:pointer;font-size:13px;">Close</button>
+            </div>
+            ${itemsHtml}
+        </div>
+    `;
+
+    if (typeof window !== 'undefined') {
+        const width = 720;
+        const height = 560;
+        const left = Math.max(0, Math.round((window.screen.width - width) / 2));
+        const top = Math.max(0, Math.round((window.screen.height - height) / 2));
+        const features = `width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes`;
+
+        const ddWindow = window.open('', 'jq_dd_window', features);
+        if (ddWindow && ddWindow.document) {
+            ddWindow.document.open();
+            ddWindow.document.write(`<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>dd() - Dump &amp; Die</title>
+</head>
+<body style="margin:0;padding:24px;min-height:100vh;background:#0d1117;color:#c9d1d9;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:14px;box-sizing:border-box;">
+    ${contentHtml}
+</body>
+</html>`);
+            ddWindow.document.close();
+            return args.length === 1 ? args[0] : args;
+        }
+    }
+
+    if (typeof document !== 'undefined' && document.body) {
+        document.documentElement.style.cssText = 'margin:0;padding:0;background:#0d1117;min-height:100%;';
+        document.body.style.cssText = 'margin:0;padding:24px;min-height:100vh;background:#0d1117;color:#c9d1d9;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:14px;box-sizing:border-box;';
+        document.body.innerHTML = contentHtml;
+    }
+
+    return args.length === 1 ? args[0] : args;
+}
+
+window.dd = dd;
 window.compact = compact;
 window.wrapMethodWithVariableCapture = wrapMethodWithVariableCapture;
 window.extractValuesFromBody = extractValuesFromBody;
