@@ -8,11 +8,12 @@ It helps organize JavaScript code in large projects by providing a clear **MVC a
 ## 🚀 Key Features
 
 * **MVC Architecture**: Organize code into Controllers and Requests using ES Modules (`import`).
-* **Hot Reload**: Automatic live reload of Controller files on save without refreshing the page.
+* **Multi-Framework Support (`APP_TYPE`)**: Works seamlessly in **Blade**, **React (JSX / TSX)**, **Vue**, and **Inertia.js** via `MutationObserver` and `APP_TYPE` in `.env`.
+* **Focus-Based Hot Reload**: Live reload for Controllers, Requests, and `routes/web.js` when switching back to the browser (`focus`), with zero polling spam.
 * **Interactive `dd()` Debugger**: Dedicated dark popup window with syntax highlighting and collapsible tree nodes (`▼` / `▶`).
-* **Smart Routing**: Laravel-like routing system that automatically binds DOM events.
-* **Localization (i18n)**: Built-in multi-language support (ar, en) with programmatic access to validation messages.
-* **Dynamic Views**: Load and render Blade views via AJAX with easy data passing.
+* **Smart Routing & CSRF**: Laravel-like routing system that automatically binds DOM events on all matching elements (`querySelectorAll`) and sends `X-CSRF-TOKEN`.
+* **Localization (i18n)**: Built-in `__()`, `trans()`, `lang()`, and `setLocale()` with automatic `lang/{locale}/validation.js` loading in `FormRequest`.
+* **Dynamic Views & Components**: `view()` renders Blade HTML when `APP_TYPE=blade` or mounts React/Vue components via `window.__jqViewRenderer` when `APP_TYPE=jsx|tsx|vue`.
 * **Artisan Integration**: CLI commands (`node artisanJs`) for scaffolding and publishing framework files.
 
 ---
@@ -761,8 +762,33 @@ const autoPage = collect(usersArray).where('id', '>', 1).orderBy('id', 'desc').p
 
 ### 🔥 التحديث التلقائي (Hot Reload) وتتبع الأخطاء
 
-- **Hot Reload**: أي تعديل على ملفات الـ Controllers داخل `public/Jquery-Framework/app/Http/Controllers` يتم اكتشافه تلقائياً عبر `/api/controllers/versions` وإعادة تحميله وربط أحداثه في المتصفح دون الحاجة لعمل Refresh.
+- **Focus-Based Hot Reload**: عند العودة لنافذة المتصفح (`window.focus`) يتم فحص `/api/jquery-framework/versions` مرة واحدة (بدون تكرار طلبات في Network):
+  - إعادة تحميل الـ **Controllers** المتغيرة وإعادة ربط أحداثها تلقائياً.
+  - تحديث إصدارات الـ **Requests** المتغيرة.
+  - مسح وإعادة تحميل مسارات `routes/web.js` عند تعديلها.
 - **Console Error Logging**: جميع الأخطاء البرمجية داخل دوال الـ Controllers أو الـ Requests تُطبع تلقائياً في الـ Console عبر `console.error`.
+
+---
+
+### ⚙️ دعم البيئات المتعددة (`APP_TYPE` في `.env`)
+
+يمكنك تحديد نوع الواجهة في ملف `.env` (و `config/app.php`):
+
+```env
+# القيم المدعومة: blade | jsx | tsx | vue
+APP_TYPE=jsx
+```
+
+- عند `APP_TYPE=blade`: استدعاء `view('form-result', '#form-result', data)` يعرض ملف Blade (`resources/views/form-result.blade.php`) كـ HTML.
+- عند `APP_TYPE=jsx` (أو `tsx` / `vue`): يتحقق الخادم من وجود مكون مطابق في `resources/js/Components/` أو `resources/js/Pages/` (مثل `FormResult.jsx`) ويرجع JSON `{ app_type, component, data }`، فتقوم `view()` بتشغيل `window.__jqViewRenderer` لعرض المكون مباشرة داخل العنصر المستهدف.
+- يدعم الـ Framework العناصر المضافة ديناميكياً في **React / Vue / Inertia.js** عبر `MutationObserver` وحدث `inertia:navigate`، ويربط جميع العناصر المطابقة للـ selector مع عزل بيانات `data-*` لكل عنصر مضغوط عليه (مع تحويل `-` إلى `_` تلقائياً).
+
+---
+
+### 🌍 الترجمة الفورية (`__()` و `setLocale()`)
+
+- `setLocale('ar')` أو `setLocale('en')`: تبدّل اللغة والاتجاه (`rtl` / `ltr`) وملف Bootstrap RTL/LTR، وتحفظ الاختيار في `localStorage`.
+- `__('validation.required', { attribute: __('validation.attributes.name') })` (و `trans()` و `lang()`): تقرأ مباشرة من `Jquery-Framework/lang/{locale}/validation.js` وتُستخدم تلقائياً داخل `FormRequest.validate()`.
 
 ---
 
