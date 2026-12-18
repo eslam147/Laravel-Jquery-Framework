@@ -500,6 +500,11 @@ export class EventHandler {
             if(typeof globalThis !== 'undefined') {
                 globalThis.currentController = this.controller;
             }
+
+            // إذا كان الـ Controller مجمّعاً مسبقاً عبر Vite (بدون الحاجة إلى new Function / unsafe-eval)
+            if (this.controller.constructor && this.controller.constructor.__jqCompiled) {
+                return await originalMethod.apply(this.controller, paramValues);
+            }
             // استخراج القيم من body تلقائياً
             if (typeof window.extractValuesFromBody === 'function') {
                 const extractedValues = window.extractValuesFromBody(methodBody, request);
@@ -511,9 +516,14 @@ export class EventHandler {
             // إنشاء function جديد مع جميع parameters
             let functionParams = paramNames.join(', ');
             let functionBody = methodBody;
-            // إذا كان RequestClassName موجوداً وليس 'request'، أنشئ const جديد
-            if (RequestClassName && RequestClassName !== 'request' && !paramNames.includes(RequestClassName)) {
-                functionBody = `const ${RequestClassName} = request;\n${functionBody}`;
+            // إذا كان RequestClassName موجوداً وليس 'request'، تأكد من توفر كلٍ من RequestClassName و request داخل الدالة
+            if (RequestClassName && RequestClassName !== 'request') {
+                if (!paramNames.includes(RequestClassName)) {
+                    functionBody = `const ${RequestClassName} = request;\n${functionBody}`;
+                }
+                if (!paramNames.includes('request')) {
+                    functionBody = `const request = ${RequestClassName};\n${functionBody}`;
+                }
             }
 
             // تحويل compact('a', 'b') أو compact(a, b) داخل جسم الدالة لقراءة المتغيرات المحلية مباشرة
