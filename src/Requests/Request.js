@@ -1,7 +1,10 @@
 export default class Requests {
-    constructor(selector){
-        this.form = document.querySelector(selector);
-        this.element = document.querySelector(selector);
+    constructor(selectorOrElement){
+        const el = (typeof Element !== 'undefined' && selectorOrElement instanceof Element)
+            ? selectorOrElement
+            : (typeof selectorOrElement === 'string' ? document.querySelector(selectorOrElement) : null);
+        this.form = el;
+        this.element = el;
         try {
             this.data = this.collect();
             Object.assign(this, this.data); 
@@ -14,36 +17,32 @@ export default class Requests {
     collectElementData(element){
         const elementData = {};
         
-        // جمع data attributes
-        if(element.dataset){
-            Object.keys(element.dataset).forEach(key => {
-                // convert - to _
-                const newKey = key.replace(/-/g, '_');
-                elementData[newKey] = element.dataset[key];
+        // جمع data attributes وتحويل - إلى _
+        if(element.attributes){
+            Array.from(element.attributes).forEach(attr => {
+                if(attr.name.startsWith('data-')){
+                    const newKey = attr.name.slice(5).replace(/-/g, '_');
+                    elementData[newKey] = attr.value;
+                }
             });
-        }
-        
-        // جمع name attribute إذا كان موجوداً (استخدام getAttribute لجميع العناصر)
-        const nameAttr = element.getAttribute('name') || element.name;
-        if(nameAttr){
-            elementData.name = nameAttr;
-        }
-        
-        // جمع value attribute إذا كان موجوداً
-        if(element.value !== undefined && element.value !== null && element.value !== ''){
-            elementData.value = element.value;
-        }
-        
-        // جمع id attribute إذا كان موجوداً
-        if(element.id){
-            elementData.id = element.id;
         }
         
         // جمع inputs من form إذا كان العنصر form
         if(element.tagName === 'FORM'){
             const inputs = element.querySelectorAll('input, select, textarea');
             inputs.forEach(input => {
-                if(input.name){
+                if(!input.name) return;
+                if(input.type === 'file'){
+                    elementData[input.name] = input.multiple
+                        ? Array.from(input.files || [])
+                        : (input.files && input.files[0] ? input.files[0] : null);
+                } else if(input.type === 'checkbox'){
+                    elementData[input.name] = input.checked;
+                } else if(input.type === 'radio'){
+                    if(input.checked){
+                        elementData[input.name] = input.value;
+                    }
+                } else {
                     elementData[input.name] = input.value || '';
                 }
             });
