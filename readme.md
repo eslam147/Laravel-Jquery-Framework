@@ -32,23 +32,12 @@ composer require frontend/jquery-framework
 php artisan jquery:publish
 ```
 
-### 3. Add boot Script in Resource File
-
-```html
-<script type="module" src="{{ asset('jquery-framework/scripts/boot.js') }}"></script>
-```
-
-### 4. Add meta csrf tag in Resource File head
-
-```bash
-<meta name="csrf-token" content="{{ csrf_token() }}">
-```
-
-### 5. Add provider in your project
-
-```bash
-    JqueryFramework\Providers\JqueryFrameworkServiceProvider::class,
-```
+This command will ask you for your project type (`blade`, `jsx`, `tsx`, `vue`) or accept `--type=jsx` and automatically:
+- Set `APP_TYPE` in `.env`
+- Publish `public/Jquery-Framework`, `lang/` PHP files, and `artisanJS`
+- Register `JqueryFramework\Providers\JqueryFrameworkServiceProvider::class` in `bootstrap/providers.php`
+- Inject `<meta name="csrf-token" content="{{ csrf_token() }}">`, jQuery (if missing), and `<script type="module" src="{{ asset('jquery-framework/scripts/boot.js') }}"></script>` into `resources/views/app.blade.php` or `resources/views/welcome.blade.php`
+- For `jsx` / `tsx` / `vue`: publish `vite-plugins/jqueryFrameworkPlugin.js`, configure `vite.config.js`, and import `virtual:jquery-framework-manifest` in `resources/js/app.{jsx,tsx,js}`
 
 
 ---
