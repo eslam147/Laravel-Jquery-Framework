@@ -7,41 +7,33 @@ export default class FormRequest extends Requests {
 
         return new Proxy(this, {
             get(target, prop){
-                // إرجاع properties من target أولاً (بما في ذلك الدوال)
                 if(prop in target) {
                     const value = target[prop];
-                    // إذا كانت دالة، ربطها بـ target
                     if(typeof value === 'function') {
                         return value.bind(target);
                     }
                     return value;
                 }
-                
-                // البحث في prototype إذا لم يكن موجوداً في target
+
                 const proto = Object.getPrototypeOf(target);
                 if(proto && prop in proto) {
                     const value = proto[prop];
-                    // إذا كانت دالة، ربطها بـ target
                     if(typeof value === 'function') {
                         return value.bind(target);
                     }
                     return value;
                 }
-                
-                // ثم إرجاع البيانات من target.data
+
                 if(prop in target.data) return target.data[prop];
                 return undefined;
             },
             has(target, prop){
-                // دعم 'in' operator
                 return prop in target || prop in target.data;
             },
             ownKeys(target){
-                // دعم Object.keys() و destructuring
                 return [...Object.keys(target), ...Object.keys(target.data)];
             },
             getOwnPropertyDescriptor(target, prop){
-                // دعم Object.getOwnPropertyDescriptor() و destructuring
                 if(prop in target.data){
                     return {
                         enumerable: true,
@@ -55,30 +47,51 @@ export default class FormRequest extends Requests {
             }
         });
     }
+
     authorize(){ return true; }
 
     rules(){ return {}; }
-    
+
     messages(){ return {}; }
-    
-    // دالة للحصول على رسالة الخطأ المخصصة أو الرسالة الافتراضية
-    getErrorMessage(field, rule){
+
+    customAttributes(){ return {}; }
+
+    getErrorMessage(field, rule, param = null){
         const customMessages = this.messages();
-        const messageKey = `${field}.${rule.trim()}`;
-        
-        // البحث عن رسالة مخصصة
+        const ruleName = rule.split(':')[0].trim();
+        const messageKey = `${field}.${ruleName}`;
+
         if(customMessages && customMessages[messageKey]){
             return customMessages[messageKey];
         }
-        
-        // الرسائل الافتراضية
-        const defaultMessages = {
-            'required': `${field} is required`,
-            'string': `${field} must be a string`,
-            'email': `${field} must be a valid email`
-        };
-        
-        return defaultMessages[rule.trim()] || `${field} is invalid`;
+
+        const customAttrs = typeof this.customAttributes === 'function' ? this.customAttributes() : {};
+        const validation = (typeof window !== 'undefined' && window.__phpLang && window.__phpLang.validation)
+            ? window.__phpLang.validation
+            : {};
+
+        const attr = (customAttrs && customAttrs[field])
+            || (validation.attributes && validation.attributes[field])
+            || field;
+
+        let template = validation[ruleName];
+        if (template && typeof template === 'object' && typeof template.string === 'string') {
+            template = template.string;
+        }
+
+        if (typeof template === 'string') {
+            const replacements = { attribute: attr, min: param, max: param };
+            for (const [k, v] of Object.entries(replacements)) {
+                if (v !== undefined && v !== null) {
+                    template = template
+                        .replace(new RegExp(`:${k}\\b`, 'g'), String(v))
+                        .replace(new RegExp(`\\b${k}:`, 'g'), String(v));
+                }
+            }
+            return template;
+        }
+
+        return `${attr} is invalid`;
     }
 
     validate(){
@@ -91,68 +104,79 @@ export default class FormRequest extends Requests {
                 return false;
             }
         }
+
         this.errors = {};
         const rules = this.rules();
-        
-        // التأكد من وجود data
+
         if(!this.data || typeof this.data !== 'object'){
             this.data = {};
         }
-        
-        // إعادة جمع البيانات للتأكد من أحدث القيم
+
         if(this.form){
             this.data = this.collect();
         }
-        
-        for(const field in rules){
-            let ruleValue = rules[field];
-            let ruleList = [];
-            if(typeof ruleValue==='string') ruleList = ruleValue.split('|');
-            else if(Array.isArray(ruleValue)) ruleList = ruleValue;
 
-            for(const rule of ruleList){
+        for(const field in rules){
+            const ruleValue = rules[field];
+            let ruleList = [];
+            if(typeof ruleValue === 'string') ruleList = ruleValue.split('|').filter(Boolean);
+            else if(Array.isArray(ruleValue)) ruleList = ruleValue.filter(Boolean);
+
+            for(const rawRule of ruleList){
+                const rule = rawRule.trim();
                 const fieldValue = this.data[field];
                 const fieldValueStr = fieldValue !== undefined && fieldValue !== null ? String(fieldValue) : '';
-                
-                // التحقق من required
-                if(rule.trim()==='required'){
+
+                if(rule === 'required'){
                     if(fieldValue === undefined || fieldValue === null || fieldValueStr.trim() === ''){
                         this.errors[field] = this.getErrorMessage(field, 'required');
-                        break; // توقف عند أول خطأ في الحقل
+                        break;
                     }
                 }
-                
-                // التحقق من string (فقط إذا كان الحقل موجود)
-                if(rule.trim()==='string' && fieldValue !== undefined && fieldValue !== null){
+
+                if(rule === 'string' && fieldValue !== undefined && fieldValue !== null){
                     if(typeof fieldValue !== 'string'){
                         this.errors[field] = this.getErrorMessage(field, 'string');
                         break;
                     }
                 }
-                
-                // التحقق من email (فقط إذا كان الحقل موجود)
-                if(rule.trim()==='email' && fieldValue !== undefined && fieldValue !== null && fieldValueStr.trim() !== ''){
+
+                if(rule === 'email' && fieldValue !== undefined && fieldValue !== null && fieldValueStr.trim() !== ''){
                     if(!/\S+@\S+\.\S+/.test(fieldValueStr)){
                         this.errors[field] = this.getErrorMessage(field, 'email');
+                        break;
+                    }
+                }
+
+                if(rule.startsWith('min:') && fieldValueStr.trim() !== ''){
+                    const minVal = parseInt(rule.split(':')[1], 10);
+                    if(!isNaN(minVal) && fieldValueStr.trim().length < minVal){
+                        this.errors[field] = this.getErrorMessage(field, 'min', minVal);
+                        break;
+                    }
+                }
+
+                if(rule.startsWith('max:') && fieldValueStr.trim() !== ''){
+                    const maxVal = parseInt(rule.split(':')[1], 10);
+                    if(!isNaN(maxVal) && fieldValueStr.trim().length > maxVal){
+                        this.errors[field] = this.getErrorMessage(field, 'max', maxVal);
                         break;
                     }
                 }
             }
         }
 
-        // عرض الأخطاء مباشرة أسفل كل input وإضافة class is-invalid
         if(this.form){
             const inputs = this.form.querySelectorAll('input, select, textarea');
             inputs.forEach(input => {
                 const hasError = this.errors[input.name] && this.errors[input.name].trim() !== '';
-                
-                // إضافة أو إزالة class is-invalid
+
                 if(hasError){
                     input.classList.add('is-invalid');
                 } else {
                     input.classList.remove('is-invalid');
                 }
-                
+
                 let errorEl = input.nextElementSibling;
                 if(!errorEl || !errorEl.classList.contains('error-message')){
                     errorEl = document.createElement('div');
@@ -165,5 +189,7 @@ export default class FormRequest extends Requests {
                 errorEl.innerText = this.errors[input.name] || '';
             });
         }
+
+        return Object.keys(this.errors).length === 0;
     }
 }
