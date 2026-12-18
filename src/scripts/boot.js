@@ -23,15 +23,12 @@ const { vendorPath } = window.appConfig;
 Promise.all([
     import(`./Array.js`),
     import(`./helpers.js`),
-    import(`./localeHelper.js`),
     import(`./Controller.js`),
     import(`./RouteLoader.js`),
-]).then(([_arrayModule, helpersModule, localeModule, controllerModule, routeModule]) => {
+]).then(([_arrayModule, helpersModule, controllerModule, routeModule]) => {
     const { loadControllers } = controllerModule;
-    const { getLocale } = localeModule;
     const { loadRoutes } = routeModule;
-    // إضافة اللغة الافتراضية إلى appConfig
-    window.appConfig.locale = getLocale();
+    window.appConfig.locale = document.documentElement.lang || 'en';
 
     // تحميل Routes
     loadRoutes().catch((err) => {
