@@ -1,4 +1,4 @@
-import Controller from '../../../../jquery-framework/scripts/Controller.js';
+import Controller from '../../../../Jquery-Framework/scripts/Controller.js';
 
 class {{CLASS_NAME}} extends Controller
 {
