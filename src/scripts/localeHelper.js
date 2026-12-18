@@ -16,21 +16,17 @@ async function loadLangFile(locale, file = 'validation') {
         const basePath = (typeof window !== 'undefined' && window.appConfig && window.appConfig.basePath)
             ? window.appConfig.basePath
             : '/';
-        const url = `${basePath}Jquery-Framework/lang/${locale}/${file}.js`;
+        const url = `${basePath}api/lang/${encodeURIComponent(locale)}/${encodeURIComponent(file)}`;
         const res = await fetch(url, { cache: 'no-store' });
         if (!res.ok) return {};
 
-        let code = await res.text();
-        if (code.trim().startsWith('export default')) {
-            code = code.replace(/^\s*export\s+default\s+/, 'return ');
-        }
-        const parsed = new Function(code)();
+        const parsed = await res.json();
         if (parsed && typeof parsed === 'object') {
             langCache[locale][file] = parsed;
             return parsed;
         }
     } catch (e) {
-        console.warn(`Could not load lang file ${locale}/${file}.js:`, e);
+        console.warn(`Could not load PHP lang ${locale}/${file}:`, e);
     }
     return {};
 }
@@ -50,6 +46,10 @@ export function __(key, replace = {}) {
             value = undefined;
             break;
         }
+    }
+
+    if (value && typeof value === 'object' && typeof value.string === 'string') {
+        value = value.string;
     }
 
     if (typeof value !== 'string') {
