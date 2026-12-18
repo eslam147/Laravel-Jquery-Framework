@@ -2,6 +2,7 @@
 
 namespace JqueryFramework\Providers;
 
+use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use JqueryFramework\console\commands\JqueryFrameworkPublish;
@@ -78,6 +79,20 @@ class JqueryFrameworkServiceProvider extends ServiceProvider
                         public_path('jquery-framework'),
                     ]),
                 ]);
+            });
+
+            // Route لجلب ملفات الترجمة مباشرة من Laravel PHP lang/
+            Route::get('/api/lang/{locale}/{file?}', function (string $locale, string $file = 'validation') {
+                if (! preg_match('/^[a-zA-Z0-9_-]+$/', $locale) || ! preg_match('/^[a-zA-Z0-9_.-]+$/', $file)) {
+                    abort(400);
+                }
+
+                $translations = Lang::get($file, [], $locale);
+                if (! is_array($translations)) {
+                    $translations = [];
+                }
+
+                return response()->json($translations);
             });
         });
 
