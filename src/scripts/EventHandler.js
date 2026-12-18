@@ -252,11 +252,11 @@ export class EventHandler {
                     if (hasErrors) {
                         return;
                     } else {
-                        let requestData = {};
+                        let requestData = { ...(request.data || {}) };
                         const form = this.element.closest('form');
                         if(form){
                             const formData = new FormData(form);
-                            requestData = Object.fromEntries(formData);
+                            requestData = { ...requestData, ...Object.fromEntries(formData) };
                         }
                         // استدعاء beforeOnSend قبل إرسال AJAX request
                         let requestOptions = route.options || {};
