@@ -65,25 +65,30 @@ export default class FormRequest extends Requests {
             return customMessages[messageKey];
         }
 
-        const translate = (typeof window !== 'undefined' && typeof window.__ === 'function')
-            ? window.__
-            : (k) => k;
-
         const customAttrs = typeof this.customAttributes === 'function' ? this.customAttributes() : {};
-        const attrKey = `validation.attributes.${field}`;
-        const translatedAttr = translate(attrKey);
+        const validation = (typeof window !== 'undefined' && window.__phpLang && window.__phpLang.validation)
+            ? window.__phpLang.validation
+            : {};
+
         const attr = (customAttrs && customAttrs[field])
-            || (translatedAttr !== attrKey ? translatedAttr : field);
+            || (validation.attributes && validation.attributes[field])
+            || field;
 
-        const langKey = `validation.${ruleName}`;
-        const translatedMsg = translate(langKey, {
-            attribute: attr,
-            min: param,
-            max: param
-        });
+        let template = validation[ruleName];
+        if (template && typeof template === 'object' && typeof template.string === 'string') {
+            template = template.string;
+        }
 
-        if(translatedMsg && translatedMsg !== langKey){
-            return translatedMsg;
+        if (typeof template === 'string') {
+            const replacements = { attribute: attr, min: param, max: param };
+            for (const [k, v] of Object.entries(replacements)) {
+                if (v !== undefined && v !== null) {
+                    template = template
+                        .replace(new RegExp(`:${k}\\b`, 'g'), String(v))
+                        .replace(new RegExp(`\\b${k}:`, 'g'), String(v));
+                }
+            }
+            return template;
         }
 
         return `${attr} is invalid`;
@@ -162,6 +167,7 @@ export default class FormRequest extends Requests {
         }
 
         if(this.form){
+            this.form.__formRequest = this;
             const inputs = this.form.querySelectorAll('input, select, textarea');
             inputs.forEach(input => {
                 const hasError = this.errors[input.name] && this.errors[input.name].trim() !== '';
