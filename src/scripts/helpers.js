@@ -200,8 +200,22 @@ async function view(path, mount, data) {
     const el = document.querySelector(mount);
     if (!el) return;
     const viewPath = path.replace(/\./g, '/');
+    const payloadData = (data && typeof data === 'object') ? { ...data } : {};
+    if (!payloadData.locale && typeof document !== 'undefined') {
+        payloadData.locale = document.documentElement.lang || 'ar';
+    }
     const seen = new WeakSet();
-    const safeBody = JSON.stringify(data || {}, (key, val) => {
+    const safeBody = JSON.stringify(payloadData, (key, val) => {
+        if (typeof File !== 'undefined' && val instanceof File) {
+            const isImage = Boolean(val.type && val.type.startsWith('image/'));
+            return {
+                name: val.name,
+                type: val.type || 'unknown',
+                size: val.size,
+                isImage,
+                previewUrl: isImage ? URL.createObjectURL(val) : null
+            };
+        }
         if (typeof Element !== 'undefined' && val instanceof Element) return undefined;
         if (typeof val === 'object' && val !== null) {
             if (seen.has(val)) return undefined;
@@ -221,6 +235,7 @@ async function view(path, mount, data) {
     if (contentType.includes('application/json')) {
         const payload = await response.json();
         if (payload && payload.component && typeof window !== 'undefined' && typeof window.__jqViewRenderer === 'function') {
+            el.classList.remove('d-none');
             window.__jqViewRenderer(payload.component, el, payload.data || {});
             if (typeof currentController !== 'undefined' && currentController.modal && currentController.modal != undefined) {
                 const modalSelector = currentController.modal();
@@ -232,6 +247,7 @@ async function view(path, mount, data) {
         }
     }
     const html = await response.text();
+    el.classList.remove('d-none');
     el.innerHTML = html;
     if(currentController.modal && currentController.modal != undefined) {
         var modalSelector = currentController.modal();
