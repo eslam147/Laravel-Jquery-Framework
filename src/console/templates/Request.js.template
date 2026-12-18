@@ -1,4 +1,4 @@
-import FormRequest from '../../../../jquery-framework/scripts/Requests/FormRequest.js';
+import FormRequest from '../../../../Jquery-Framework/scripts/Requests/FormRequest.js';
 
 class {{CLASS_NAME}} extends FormRequest {
     /**
