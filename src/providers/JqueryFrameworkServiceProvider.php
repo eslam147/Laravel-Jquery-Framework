@@ -108,6 +108,47 @@ class JqueryFrameworkServiceProvider extends ServiceProvider
                     ->json(['locale' => $locale])
                     ->cookie('app_locale', $locale, 60 * 24 * 365);
             });
+
+            // Route افتراضي لتبديل اللغة بدون Refresh في أي مشروع جديد
+            Route::post('/lang/switch', function () {
+                $locale = request()->input('locale', 'en');
+                if (! is_string($locale) || $locale === '') {
+                    $locale = 'en';
+                }
+
+                session(['app_locale' => $locale]);
+                app()->setLocale($locale);
+
+                $requestedKeys = request()->input('keys', []);
+                $translations = [];
+
+                if (is_array($requestedKeys) && count($requestedKeys) > 0) {
+                    foreach ($requestedKeys as $key) {
+                        if (! is_string($key) || $key === '') {
+                            continue;
+                        }
+                        $fullKey = str_contains($key, '.') ? $key : "ui.{$key}";
+                        $translations[$key] = __($fullKey);
+                    }
+                } else {
+                    $langDir = lang_path($locale);
+                    if (is_dir($langDir)) {
+                        foreach (glob($langDir . DIRECTORY_SEPARATOR . '*.php') as $filePath) {
+                            $fileName = pathinfo($filePath, PATHINFO_FILENAME);
+                            $translations[$fileName] = __($fileName);
+                        }
+                    }
+                }
+
+                return response()
+                    ->json([
+                        'locale' => $locale,
+                        'dir' => $locale === 'ar' ? 'rtl' : 'ltr',
+                        'translations' => $translations,
+                        'validation' => __('validation'),
+                    ])
+                    ->cookie('app_locale', $locale, 60 * 24 * 365);
+            });
         });
 
         // تسجيل مسار تحميل الـ Views حسب نوع المشروع (APP_TYPE: blade | jsx | tsx | vue)
@@ -140,7 +181,7 @@ class JqueryFrameworkServiceProvider extends ServiceProvider
                 }
 
                 return view($view, compact('data'))->render();
-            })->where('path', '.*');
+            })->where('path', '^(?!.*\.(?:js|css|map|png|jpg|jpeg|svg|ico|woff2?)$).*$');
         });
         if ($this->app->runningInConsole()) {
             $this->publishes([
