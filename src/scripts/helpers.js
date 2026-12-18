@@ -605,6 +605,45 @@ function dd(...args) {
     return args.length === 1 ? args[0] : args;
 }
 
+function __(key, replace = {}) {
+    if (!key || typeof key !== 'string') return key;
+    const phpLang = (typeof window !== 'undefined' && window.__phpLang) ? window.__phpLang : {};
+    const parts = key.split('.');
+    let value = phpLang;
+
+    for (const part of parts) {
+        if (value && typeof value === 'object' && part in value) {
+            value = value[part];
+        } else {
+            value = undefined;
+            break;
+        }
+    }
+
+    if (value && typeof value === 'object' && typeof value.string === 'string') {
+        value = value.string;
+    }
+
+    if (typeof value !== 'string') {
+        return key;
+    }
+
+    if (replace && typeof replace === 'object') {
+        for (const [k, v] of Object.entries(replace)) {
+            if (v !== undefined && v !== null) {
+                value = value
+                    .replace(new RegExp(`:${k}\\b`, 'g'), String(v))
+                    .replace(new RegExp(`\\b${k}:`, 'g'), String(v));
+            }
+        }
+    }
+
+    return value;
+}
+
+window.__ = __;
+window.trans = __;
+window.lang = __;
 window.dd = dd;
 window.compact = compact;
 window.wrapMethodWithVariableCapture = wrapMethodWithVariableCapture;
