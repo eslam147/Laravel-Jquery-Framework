@@ -4,6 +4,7 @@ import { getPath } from './pathHelper.js';
 import { EventHandler } from './EventHandler.js';
 // استيراد helper لتحليل namespace و use statements
 import { parseNamespaceAndUse } from './namespaceHelper.js';
+import { loadRoutes, Route } from './RouteLoader.js';
 // دالة لتحويل namespace و use statements إلى imports صحيحة
 function convertNamespaceAndUseToImports(code, imports, filePath) {
     const lines = code.split('\n');
@@ -260,19 +261,52 @@ function attachController(Ctrl) {
     const sel = controller.selector();
     if (!sel) return;
 
-    const element = document.querySelector(sel);
-    if (!element) return;
+    const elements = Array.from(document.querySelectorAll(sel));
+    if (elements.length === 0) return;
 
     Object.getOwnPropertyNames(Object.getPrototypeOf(controller))
-        .filter(m => m !== 'constructor' && m !== 'selector')
+        .filter(m => m !== 'constructor' && m !== 'selector' && m !== 'modal')
         .forEach(method => {
             const handlerKey = `${Ctrl.name}_${method}_${sel}`;
-            if (window.eventHandlers.has(handlerKey)) return;
+            const existing = window.eventHandlers.get(handlerKey);
+            if (existing) {
+                const allBound = elements.every(el => existing.boundElements?.includes(el));
+                if (allBound) {
+                    return;
+                }
+                existing.attachEvents();
+                return;
+            }
 
             const eventHandler = new EventHandler(controller, method, sel);
             eventHandler.attachEvents();
             window.eventHandlers.set(handlerKey, eventHandler);
         });
+}
+
+function observeDomForControllers() {
+    if (typeof window === 'undefined' || typeof MutationObserver === 'undefined' || window.__jqDomObserver) {
+        return;
+    }
+
+    let scheduled = null;
+    const rebindAll = () => {
+        if (!window.controllers || window.controllers.length === 0) return;
+        for (const Ctrl of window.controllers) {
+            attachController(Ctrl);
+        }
+    };
+
+    const observer = new MutationObserver(() => {
+        if (scheduled) clearTimeout(scheduled);
+        scheduled = setTimeout(rebindAll, 50);
+    });
+
+    if (document.body) {
+        observer.observe(document.body, { childList: true, subtree: true });
+    }
+    document.addEventListener('inertia:navigate', rebindAll);
+    window.__jqDomObserver = observer;
 }
 // دالة لاكتشاف جميع Controllers في المجلد تلقائياً
 async function discoverControllers() {
@@ -436,7 +470,8 @@ async function loadControllers() {
         window.controllers = controllers || [];
         window.controllersLoaded = true;
         new Controller(true);
-        startControllerHotReload();
+        observeDomForControllers();
+        enableFocusHotReload();
     } catch (error) {
         console.error('Error loading controllers:', error);
         window.controllers = [];
@@ -491,7 +526,7 @@ async function reloadControllerFile(controllerName) {
         if (loaded.length > 0) {
             window.controllers = (window.controllers || []).filter((c) => c.name !== controllerName && !loaded.some((n) => n.name === c.name));
             window.controllers.push(...loaded);
-            console.info(`🔄 Hot-reloaded ${controllerName}`);
+            console.info(`🔄 Reloaded Controller: ${controllerName}`);
         }
     } catch (err) {
         URL.revokeObjectURL(blobUrl);
@@ -499,37 +534,86 @@ async function reloadControllerFile(controllerName) {
     }
 }
 
-function startControllerHotReload(intervalMs = 1000) {
-    if (typeof window === 'undefined' || window.__controllerHotReloadTimer) return;
+function enableFocusHotReload() {
+    if (typeof window === 'undefined' || window.__jqFocusHotReloadBound) return;
+    window.__jqFocusHotReloadBound = true;
 
-    const versionsUrl = '/api/controllers/versions';
-    window.__controllerVersions = null;
+    const versionsUrl = '/api/jquery-framework/versions';
+    window.__jqFrameworkVersions = null;
+    window.__jqRequestVersions = {};
 
-    const checkUpdates = async () => {
+    const syncChanges = async () => {
         try {
             const res = await fetch(versionsUrl, { cache: 'no-store' });
             if (!res.ok) return;
             const latest = await res.json();
 
-            if (!window.__controllerVersions) {
-                window.__controllerVersions = latest;
+            if (!window.__jqFrameworkVersions) {
+                window.__jqFrameworkVersions = latest;
+                window.__jqRequestVersions = { ...(latest.requests || {}) };
                 return;
             }
 
-            for (const [fileName, mtime] of Object.entries(latest)) {
-                if (window.__controllerVersions[fileName] !== mtime) {
-                    window.__controllerVersions[fileName] = mtime;
+            const prev = window.__jqFrameworkVersions;
+
+            // 1. تحديث Controllers المتغيرة
+            for (const [fileName, mtime] of Object.entries(latest.controllers || {})) {
+                if (prev.controllers?.[fileName] !== mtime) {
                     const controllerName = fileName.replace('.js', '');
                     await reloadControllerFile(controllerName);
                 }
             }
+
+            // 2. تحديث إصدارات Requests المتغيرة
+            for (const [fileName, mtime] of Object.entries(latest.requests || {})) {
+                if (prev.requests?.[fileName] !== mtime) {
+                    window.__jqRequestVersions[fileName] = mtime;
+                    console.info(`🔄 Updated Request: ${fileName.replace('.js', '')}`);
+                }
+            }
+
+            // 3. تحديث Routes إذا تغيرت
+            let routesChanged = false;
+            for (const [fileName, mtime] of Object.entries(latest.routes || {})) {
+                if (prev.routes?.[fileName] !== mtime) {
+                    routesChanged = true;
+                    break;
+                }
+            }
+            if (routesChanged) {
+                Route.clear();
+                await loadRoutes();
+                console.info('🔄 Reloaded Routes (web.js)');
+            }
+
+            // 4. تحديث ملفات CSS المتغيرة بدون Refresh
+            for (const [cssPath, mtime] of Object.entries(latest.css || {})) {
+                if (prev.css?.[cssPath] !== mtime) {
+                    document.querySelectorAll('link[rel="stylesheet"]').forEach((link) => {
+                        const rawHref = link.getAttribute('href') || '';
+                        if (!rawHref) return;
+                        try {
+                            const url = new URL(rawHref, window.location.origin);
+                            if (url.origin === window.location.origin && url.pathname.toLowerCase() === cssPath.toLowerCase()) {
+                                url.searchParams.set('v', String(mtime));
+                                link.href = url.toString();
+                                console.info(`🎨 Reloaded CSS: ${cssPath}`);
+                            }
+                        } catch (e) {
+                            // ignore invalid URLs
+                        }
+                    });
+                }
+            }
+
+            window.__jqFrameworkVersions = latest;
         } catch (e) {
-            // Silent fail while server restarts
+            // Silent fail if server is restarting
         }
     };
 
-    checkUpdates();
-    window.__controllerHotReloadTimer = setInterval(checkUpdates, intervalMs);
+    syncChanges();
+    window.addEventListener('focus', syncChanges);
 }
 
 export { loadControllers };
