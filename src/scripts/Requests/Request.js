@@ -31,7 +31,18 @@ export default class Requests {
         if(element.tagName === 'FORM'){
             const inputs = element.querySelectorAll('input, select, textarea');
             inputs.forEach(input => {
-                if(input.name){
+                if(!input.name) return;
+                if(input.type === 'file'){
+                    elementData[input.name] = input.multiple
+                        ? Array.from(input.files || [])
+                        : (input.files && input.files[0] ? input.files[0] : null);
+                } else if(input.type === 'checkbox'){
+                    elementData[input.name] = input.checked;
+                } else if(input.type === 'radio'){
+                    if(input.checked){
+                        elementData[input.name] = input.value;
+                    }
+                } else {
                     elementData[input.name] = input.value || '';
                 }
             });
