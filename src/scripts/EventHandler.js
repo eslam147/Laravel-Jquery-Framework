@@ -515,6 +515,21 @@ export class EventHandler {
             if (RequestClassName && RequestClassName !== 'request' && !paramNames.includes(RequestClassName)) {
                 functionBody = `const ${RequestClassName} = request;\n${functionBody}`;
             }
+
+            // تحويل compact('a', 'b') أو compact(a, b) داخل جسم الدالة لقراءة المتغيرات المحلية مباشرة
+            functionBody = functionBody.replace(
+                /\bcompact\s*\(([^)]+)\)/g,
+                (fullMatch, argsStr) => {
+                    const keys = argsStr
+                        .split(',')
+                        .map(s => s.trim().replace(/^['"]|['"]$/g, ''))
+                        .filter(k => /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(k));
+                    if (keys.length === 0) return fullMatch;
+                    const pairs = keys.map(k => `${k}: typeof ${k} !== 'undefined' ? ${k} : globalThis['${k}']`);
+                    return `({ ${pairs.join(', ')} })`;
+                }
+            );
+
             const wrappedMethod = new Function(functionParams, functionBody);
             // تمرير جميع parameters
             const result = wrappedMethod.apply(this.controller, paramValues);
