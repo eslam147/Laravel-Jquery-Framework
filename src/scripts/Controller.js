@@ -52,6 +52,41 @@ function convertNamespaceAndUseToImports(code, imports, filePath) {
             convertedLine = convertedLine.replace(/(\s*)(public|private|protected)\s+function\s+/, '$1');
         }
 
+        // دعم صيغة Laravel-like في معاملات الدوال مثل:
+        // submit(Request DemoFormRequest) أو submit(Request req) أو submit(DemoFormRequest req)
+        let injectedAliases = [];
+        convertedLine = convertedLine.replace(
+            /^(\s*(?:async\s+)?[a-zA-Z_$][\w$]*\s*\()([^)]+)(\)\s*\{)/,
+            (full, prefix, paramsStr, suffix) => {
+                const normalizedParams = paramsStr.split(',').map((param) => {
+                    const typedMatch = param.trim().match(/^([A-Z][A-Za-z0-9_$]*)\s+([A-Za-z_$][A-Za-z0-9_$]*)$/);
+                    if (!typedMatch) return param;
+                    const [, typeName, varName] = typedMatch;
+                    // مثل: Request DemoFormRequest
+                    if (typeName === 'Request' && varName.endsWith('Request')) {
+                        return varName;
+                    }
+                    // مثل: Request req أو Request requ أو Request request
+                    if (typeName === 'Request') {
+                        if (varName !== 'request') {
+                            injectedAliases.push(`const ${varName} = request;`);
+                        }
+                        return 'request';
+                    }
+                    // مثل: DemoFormRequest req
+                    if (typeName.endsWith('Request')) {
+                        if (varName !== typeName) {
+                            injectedAliases.push(`const ${varName} = ${typeName};`);
+                        }
+                        return typeName;
+                    }
+                    return varName;
+                }).join(', ');
+                const aliasCode = injectedAliases.length > 0 ? ` ${injectedAliases.join(' ')}` : '';
+                return `${prefix}${normalizedParams}${suffix}${aliasCode}`;
+            }
+        );
+
         // تسجيل اسم المتغير تلقائياً عند استخدام collect(...) لدعم with('posts') بدون تمرير المتغير
         convertedLine = convertedLine.replace(
             /^(\s*(?:const|let|var)\s+([a-zA-Z_$][a-zA-Z0-9_$]*)\s*=\s*)collect\(/,
@@ -310,6 +345,14 @@ function observeDomForControllers() {
 }
 // دالة لاكتشاف جميع Controllers في المجلد تلقائياً
 async function discoverControllers() {
+    if (typeof window !== 'undefined' && Array.isArray(window.__jqBundledControllers) && window.__jqBundledControllers.length > 0) {
+        window.Controller = Controller;
+        if (typeof globalThis !== 'undefined') {
+            globalThis.Controller = Controller;
+        }
+        return window.__jqBundledControllers;
+    }
+
     const controllers = [];
     const apiPath = '/api/controllers';
     const controllersPath = `${window.location.origin}/Jquery-Framework/app/Http/Controllers/`;
@@ -582,8 +625,28 @@ function enableFocusHotReload() {
             }
             if (routesChanged) {
                 Route.clear();
-                await loadRoutes();
+                await loadRoutes(true);
                 console.info('🔄 Reloaded Routes (web.js)');
+            }
+
+            // 4. تحديث ملفات CSS المتغيرة بدون Refresh
+            for (const [cssPath, mtime] of Object.entries(latest.css || {})) {
+                if (prev.css?.[cssPath] !== mtime) {
+                    document.querySelectorAll('link[rel="stylesheet"]').forEach((link) => {
+                        const rawHref = link.getAttribute('href') || '';
+                        if (!rawHref) return;
+                        try {
+                            const url = new URL(rawHref, window.location.origin);
+                            if (url.origin === window.location.origin && url.pathname.toLowerCase() === cssPath.toLowerCase()) {
+                                url.searchParams.set('v', String(mtime));
+                                link.href = url.toString();
+                                console.info(`🎨 Reloaded CSS: ${cssPath}`);
+                            }
+                        } catch (e) {
+                            // ignore invalid URLs
+                        }
+                    });
+                }
             }
 
             window.__jqFrameworkVersions = latest;
@@ -594,6 +657,7 @@ function enableFocusHotReload() {
 
     syncChanges();
     window.addEventListener('focus', syncChanges);
+    window.addEventListener('jq:hot-update', syncChanges);
 }
 
 export { loadControllers };
