@@ -48,10 +48,35 @@ class JqueryFrameworkServiceProvider extends ServiceProvider
                     return $result;
                 };
 
+                $scanCss = function (array $dirs): array {
+                    $result = [];
+                    foreach ($dirs as $dir) {
+                        if (! is_dir($dir)) {
+                            continue;
+                        }
+                        $iterator = new \RecursiveIteratorIterator(
+                            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS)
+                        );
+                        foreach ($iterator as $fileInfo) {
+                            if ($fileInfo->isFile() && strtolower($fileInfo->getExtension()) === 'css') {
+                                $relative = str_replace('\\', '/', substr($fileInfo->getPathname(), strlen(public_path())));
+                                $result[$relative] = $fileInfo->getMTime() ?: 0;
+                            }
+                        }
+                    }
+
+                    return $result;
+                };
+
                 return response()->json([
                     'controllers' => $scanMtimes(public_path('Jquery-Framework/app/Http/Controllers')),
                     'requests' => $scanMtimes(public_path('Jquery-Framework/app/Http/Requests')),
                     'routes' => $scanMtimes(public_path('Jquery-Framework/routes')),
+                    'css' => $scanCss([
+                        public_path('css'),
+                        public_path('Jquery-Framework'),
+                        public_path('jquery-framework'),
+                    ]),
                 ]);
             });
         });
