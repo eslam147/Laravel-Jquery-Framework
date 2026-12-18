@@ -614,6 +614,7 @@ function enableFocusHotReload() {
 
     syncChanges();
     window.addEventListener('focus', syncChanges);
+    window.addEventListener('jq:hot-update', syncChanges);
 }
 
 export { loadControllers };
