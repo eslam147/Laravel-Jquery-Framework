@@ -49,9 +49,12 @@ class MakeControllerCommand extends BaseCommand {
                     matchChar = matchValue;
                 }
             } else if (arg.startsWith('--')) {
-                const eventName = arg.slice(2).toLowerCase();
-                if (supportedEvents.has(eventName) && !selectedEvents.includes(eventName)) {
-                    selectedEvents.push(eventName);
+                const eventNames = arg.slice(2).split(',');
+                for (const rawName of eventNames) {
+                    const eventName = rawName.trim().toLowerCase();
+                    if (supportedEvents.has(eventName) && !selectedEvents.includes(eventName)) {
+                        selectedEvents.push(eventName);
+                    }
                 }
             }
         }
