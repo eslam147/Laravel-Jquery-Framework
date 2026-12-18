@@ -167,6 +167,7 @@ export default class FormRequest extends Requests {
         }
 
         if(this.form){
+            this.form.__formRequest = this;
             const inputs = this.form.querySelectorAll('input, select, textarea');
             inputs.forEach(input => {
                 const hasError = this.errors[input.name] && this.errors[input.name].trim() !== '';
