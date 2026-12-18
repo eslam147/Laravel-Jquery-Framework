@@ -94,6 +94,20 @@ class JqueryFrameworkServiceProvider extends ServiceProvider
 
                 return response()->json($translations);
             });
+
+            // Route لحفظ اللغة المختارة في Session و Cookie في الـ Backend
+            Route::post('/api/lang/switch', function () {
+                $locale = request()->input('locale', 'en');
+                if (! in_array($locale, ['ar', 'en'], true)) {
+                    $locale = 'en';
+                }
+                session(['app_locale' => $locale]);
+                app()->setLocale($locale);
+
+                return response()
+                    ->json(['locale' => $locale])
+                    ->cookie('app_locale', $locale, 60 * 24 * 365);
+            });
         });
 
         // تسجيل مسار تحميل الـ Views حسب نوع المشروع (APP_TYPE: blade | jsx | tsx | vue)
