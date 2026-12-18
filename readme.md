@@ -131,6 +131,39 @@ Examples:
 
 ---
 
+#### Event Flags (`--click`, `--keyup,keydown`, ...)
+
+Generate only the specific event method(s) you need instead of all 46 methods:
+
+```bash
+# Single event
+node artisanJs make:controller ButtonController --click
+
+# Multiple comma-separated events
+node artisanJs make:controller KeyboardController --keyup,keydown
+
+# Or separate flags with --id
+node artisanJs make:controller DemoFormController --id --submit --change
+
+# No event flags: generates all supported events
+node artisanJs make:controller FullController
+```
+
+##### 📋 جدول الأحداث المدعومة (Supported Events)
+
+| الفئة (Category) | الأحداث (Events) |
+|------------------|------------------|
+| **Form Events** | `submit`, `reset` |
+| **Input Events** | `change`, `input`, `blur`, `focus`, `focusin`, `focusout`, `select`, `invalid` |
+| **Mouse Events** | `click`, `dblclick`, `contextmenu`, `mouseenter`, `mouseleave`, `mouseover`, `mouseout`, `mousedown`, `mouseup`, `mousemove`, `wheel` |
+| **Keyboard Events** | `keyup`, `keydown`, `keypress` |
+| **Touch Events** | `touchstart`, `touchend`, `touchmove`, `touchcancel` |
+| **Drag & Drop Events** | `drag`, `dragstart`, `dragend`, `dragover`, `dragenter`, `dragleave`, `drop` |
+| **Window / Document Events** | `scroll`, `resize`, `load`, `beforeunload`, `error` |
+| **Media Events** | `play`, `pause`, `ended`, `volumechange`, `timeupdate` |
+
+---
+
 ### Controller Naming Convention
 
 * Controller names must end with `Controller`
@@ -762,10 +795,9 @@ const autoPage = collect(usersArray).where('id', '>', 1).orderBy('id', 'desc').p
 
 ### 🔥 التحديث التلقائي (Hot Reload) وتتبع الأخطاء
 
-- **Focus-Based Hot Reload**: عند العودة لنافذة المتصفح (`window.focus`) يتم فحص `/api/jquery-framework/versions` مرة واحدة (بدون تكرار طلبات في Network):
-  - إعادة تحميل الـ **Controllers** المتغيرة وإعادة ربط أحداثها تلقائياً.
-  - تحديث إصدارات الـ **Requests** المتغيرة.
-  - مسح وإعادة تحميل مسارات `routes/web.js` عند تعديلها.
+- **Instant Live Reload (Vite WebSocket + Focus)**:
+  - أثناء التعديل والحفظ في المحرر (عند تشغيل `npm run dev`)، يراقب Vite مجلدات `public/Jquery-Framework` و `public/css` و `public/jquery-framework` ويرسل إشعار `jq:update` عبر WebSocket فوراً لتحديث الملفات في المتصفح بدون الحاجة للذهاب للمتصفح أو عمل Refresh، كما يعمل الفحص عند `window.focus` كاحتياط.
+  - يشمل التحديث التلقائي: **Controllers** و **Requests** و **routes/web.js** وملفات **CSS** (`<link rel="stylesheet">` عبر `?v=<mtime>`).
 - **Console Error Logging**: جميع الأخطاء البرمجية داخل دوال الـ Controllers أو الـ Requests تُطبع تلقائياً في الـ Console عبر `console.error`.
 
 ---
@@ -785,10 +817,22 @@ APP_TYPE=jsx
 
 ---
 
-### 🌍 الترجمة الفورية (`__()` و `setLocale()`)
+### 🌍 الترجمة الفورية من PHP Backend (`__()` و `LangController`)
 
-- `setLocale('ar')` أو `setLocale('en')`: تبدّل اللغة والاتجاه (`rtl` / `ltr`) وملف Bootstrap RTL/LTR، وتحفظ الاختيار في `localStorage`.
-- `__('validation.required', { attribute: __('validation.attributes.name') })` (و `trans()` و `lang()`): تقرأ مباشرة من `Jquery-Framework/lang/{locale}/validation.js` وتُستخدم تلقائياً داخل `FormRequest.validate()`.
+- تعتمد الترجمة والاتجاه (`rtl` / `ltr`) بالكامل على ملفات **PHP** في `lang/{locale}/*.php` (مثل `lang/ar/validation.php` و `lang/ar/ui.php`) مع حفظ اللغة في `session` و `cookie` في Laravel لمنع أي وميض عند عمل Refresh.
+- عند التبديل بين اللغات عبر `POST /lang/switch`، يرسل Frontend فقط مفاتيح `[data-i18n]` و `[data-i18n-placeholder]` الموجودة في الصفحة الحالية (`keys`) فيُرجع Laravel ترجمتها عبر `__(...)` مع `validation` ويُحدّث الواجهة وأخطاء التحقق الظاهرة فوراً بدون Refresh (مما يدعم آلاف ملفات الترجمة بكفاءة).
+- دالة `__(key, replace)` (و `trans()` و `lang()`) تقرأ مباشرة من `window.__phpLang` القادم من PHP وتُستخدم في `FormRequest` وفي أي Controller.
+
+---
+
+### 📦 `request.all()`, `compact()`, ورفع الملفات
+
+- **إرسال `request.data` مع جميع الأحداث**: يتم إرسال `request.data` (بما فيها سمات `data-*` مع تحويل `-` إلى `_`) في جميع الأحداث عبر `Route` وليس `submit` فقط.
+- **دعم الملفات (`File` / `FormData`)**:
+  - `request.all()` و `request.<field>` تحتوي على كائن `File` الفعلي لحقول `<input type="file">` بدلاً من `C:\fakepath\...`.
+  - `Route.post()` يحوّل الطلب تلقائياً إلى `FormData` (`multipart/form-data`) عند وجود ملفات.
+  - `view()` تحوّل كائنات `File` تلقائياً إلى `{ name, type, size, isImage, previewUrl }` وتزيل `d-none` عن العنصر المستهدف تلقائياً.
+- **`compact()` للمتغيرات المحلية**: `compact('name', 'email', 'file')` تقرأ المتغيرات المحلية مباشرة من نطاق دالة الـ Controller وتضيف `locale` تلقائياً عند التمرير لـ `view()`.
 
 ---
 
