@@ -23,18 +23,35 @@ class MakeControllerCommand extends BaseCommand {
         // Parse options
         let selectorType = 'class'; // default
         let matchChar = '.';
+        const supportedEvents = new Set([
+            'submit', 'reset',
+            'change', 'input', 'blur', 'focus', 'focusin', 'focusout', 'select', 'invalid',
+            'click', 'dblclick', 'contextmenu', 'mouseenter', 'mouseleave', 'mouseover', 'mouseout', 'mousedown', 'mouseup', 'mousemove', 'wheel',
+            'keyup', 'keydown', 'keypress',
+            'touchstart', 'touchend', 'touchmove', 'touchcancel',
+            'drag', 'dragstart', 'dragend', 'dragover', 'dragenter', 'dragleave', 'drop',
+            'scroll', 'resize', 'load', 'beforeunload', 'error',
+            'play', 'pause', 'ended', 'volumechange', 'timeupdate'
+        ]);
+        const selectedEvents = [];
         
         for (let i = 1; i < args.length; i++) {
-            if (args[i] === '--id') {
+            const arg = args[i];
+            if (arg === '--id') {
                 selectorType = 'id';
-            } else if (args[i] === '--class') {
+            } else if (arg === '--class') {
                 selectorType = 'class';
-            } else if (args[i] === '--match' && i + 1 < args.length) {
-                const matchValue = args[i + 1];
+            } else if (arg === '--match' && i + 1 < args.length) {
+                const matchValue = args[++i];
                 matchChar = matchValue.replace(/^["']|["']$/g, '');
                 // If empty after removing quotes, use the original value
                 if (!matchChar && matchValue) {
                     matchChar = matchValue;
+                }
+            } else if (arg.startsWith('--')) {
+                const eventName = arg.slice(2).toLowerCase();
+                if (supportedEvents.has(eventName) && !selectedEvents.includes(eventName)) {
+                    selectedEvents.push(eventName);
                 }
             }
         }
@@ -48,7 +65,28 @@ class MakeControllerCommand extends BaseCommand {
         }
 
         // Read template
-        const template = this.readTemplate('Controller.js.template');
+        let template = this.readTemplate('Controller.js.template');
+
+        // إذا تم تحديد أحداث معينة مثل --click --change، أنشئ تلك الدوال فقط
+        if (selectedEvents.length > 0) {
+            const methodsBlock = selectedEvents
+                .map(ev => `    ${ev}() {\n\n    }`)
+                .join('\n');
+
+            template = [
+                "import Controller from '../../../../jquery-framework/scripts/Controller.js';",
+                '',
+                'export default class {{CLASS_NAME}} extends Controller',
+                '{',
+                '    selector()',
+                '    {',
+                "        return '{{SELECTOR}}';",
+                '    }',
+                '',
+                methodsBlock,
+                '}',
+            ].join('\n');
+        }
 
         // Prepare data
         const replacements = {
