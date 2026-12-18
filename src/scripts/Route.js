@@ -5,7 +5,16 @@
 
 class Route {
     static groupStack = [];
-    static routes = {
+    static routes = (typeof window !== 'undefined' && (window.__jqRoutes = window.__jqRoutes || {
+        get: [],
+        post: [],
+        put: [],
+        prefix: [],
+        delete: [],
+        group: [],
+        patch: [],
+        options: {}
+    })) || {
         get: [],
         post: [],
         put: [],
@@ -293,14 +302,19 @@ class Route {
      * مسح جميع Routes
      */
     static clear() {
-        this.routes = {
-            get: [],
-            post: [],
-            put: [],
-            delete: [],
-            patch: []
-        };
+        this.routes.get = [];
+        this.routes.post = [];
+        this.routes.put = [];
+        this.routes.prefix = [];
+        this.routes.delete = [];
+        this.routes.group = [];
+        this.routes.patch = [];
+        this.routes.options = {};
     }
+}
+
+if (typeof window !== 'undefined') {
+    window.Route = Route;
 }
 
 export default Route;
