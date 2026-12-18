@@ -219,9 +219,23 @@ class Route {
             ...options
         };
 
-        // إضافة البيانات للـ request
+        // إضافة البيانات للـ request (مع دعم FormData عند وجود ملفات File/Blob)
         if (method !== 'GET' && method !== 'HEAD') {
-            if (data && typeof data === 'object') {
+            const hasFiles = data && typeof data === 'object' && Object.values(data).some((v) =>
+                v instanceof File || v instanceof Blob || (Array.isArray(v) && v.some((item) => item instanceof File || item instanceof Blob))
+            );
+            if (hasFiles) {
+                const formData = new FormData();
+                Object.entries(data).forEach(([k, v]) => {
+                    if (Array.isArray(v)) {
+                        v.forEach((item) => formData.append(`${k}[]`, item));
+                    } else if (v !== undefined && v !== null) {
+                        formData.append(k, v);
+                    }
+                });
+                delete config.headers['Content-Type'];
+                config.body = formData;
+            } else if (data && typeof data === 'object') {
                 config.body = JSON.stringify(data);
             } else if (data) {
                 config.body = data;
