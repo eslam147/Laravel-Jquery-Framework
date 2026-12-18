@@ -1,4 +1,4 @@
-import { getPath } from '@scripts/pathHelper.js';
+import { getPath } from './pathHelper.js';
 
 // دالة لمعالجة الأحداث
 export class EventHandler {
@@ -6,84 +6,75 @@ export class EventHandler {
         this.controller = controller;
         this.method = method;
         this.selector = selector;
-        this.element = document.querySelector(selector);
+        this.elements = Array.from(document.querySelectorAll(selector));
+        this.element = this.elements[0] || null;
+        this.boundElements = [];
         this.eventHandler = null; // حفظ الـ handler function لإزالته لاحقاً
         this.eventName = null; // حفظ اسم الحدث
     }
 
-    // ربط الأحداث بالعناصر
+    // ربط الأحداث بجميع العناصر المطابقة للـ selector
     attachEvents() {
-        if (!this.element) return;
+        const elements = Array.from(document.querySelectorAll(this.selector));
+        if (elements.length === 0) return;
+        this.elements = elements;
+        this.element = elements[0];
 
         // تحديد نوع الحدث بناءً على اسم الـ method
         const eventName = this.getEventName(this.method);
-        
         if (!eventName) {
             return;
         }
 
-        // للـ scroll event، يمكن ربطه على window أو العنصر نفسه
-        const targetElement = (eventName === 'scroll' && this.selector === '.example-scroll') 
-            ? this.element 
-            : this.element;
-
-        // إنشاء مفتاح فريد للتحقق من ربط الحدث
         const eventKey = `__event_${this.selector}_${this.method}_${eventName}`;
-        
-        // التحقق من أن الحدث لم يتم ربطه من قبل على هذا العنصر
-        if (targetElement[eventKey] && !window.__hrm_rebind) {
-            return; // الحدث مربوط بالفعل ولا يوجد طلب إعادة ربط
+
+        if (!this.eventHandler) {
+            this.eventHandler = async (e) => {
+                if (!e) return;
+                if (eventName !== 'scroll' && eventName !== 'dblclick' && eventName !== 'click' && !e.target) return;
+
+                if ((eventName === 'dblclick' || eventName === 'click') && !e.target && e.currentTarget) {
+                    e.target = e.currentTarget;
+                }
+
+                if (eventName === 'dblclick' && !e.target) {
+                    e.target = e.currentTarget || this.element;
+                }
+
+                if (eventName === 'submit') {
+                    const form = e.target.closest('form');
+                    if (!form) return;
+                    e.preventDefault();
+                }
+
+                await this.handleEvent(e, eventName);
+            };
         }
 
-        // إزالة الـ listener السابق إذا كان موجوداً (للأمان أو للـ HRM)
-        if (targetElement[eventKey] && window.__hrm_rebind) {
-            // نحن بحاجة لإزالة الـ listener القديم، ولكن بما أننا لا نملك الـ reference هنا مباشرة
-            // سنعتمد على أن detachEvents قد تم استدعاؤها من Controller.js
-            // أو نقوم بتنظيف العلامة للسماح بالربط الجديد
-            delete targetElement[eventKey];
-        }
-
-        if (this.eventHandler && this.eventName) {
-            targetElement.removeEventListener(this.eventName, this.eventHandler);
-        }
-
-        // إنشاء الـ handler function
-        this.eventHandler = async (e) => {
-            // للـ scroll event، قد لا يكون هناك target
-            if (!e) return;
-            
-            // التأكد من وجود بيانات في الحدث (لكن scroll قد لا يكون له target)
-            // للـ dblclick و click، e.target قد يكون null في بعض الحالات النادرة
-            if (eventName !== 'scroll' && eventName !== 'dblclick' && eventName !== 'click' && !e.target) return;
-            
-            // للـ dblclick و click، استخدم e.currentTarget إذا لم يكن e.target موجوداً
-            if ((eventName === 'dblclick' || eventName === 'click') && !e.target && e.currentTarget) {
-                e.target = e.currentTarget;
-            }
-            
-            // للـ dblclick، التأكد من أن e.target موجود
-            if (eventName === 'dblclick' && !e.target) {
-                e.target = e.currentTarget || this.element;
-            }
-
-            // للـ submit، التأكد من وجود form
-            if (eventName === 'submit') {
-                const form = e.target.closest('form');
-                if (!form) return;
-                e.preventDefault();
-            }
-            // للـ click، نستدعي handleEvent أولاً
-            await this.handleEvent(e, eventName);
-        };
-
-        // حفظ اسم الحدث
         this.eventName = eventName;
 
-        // ربط الحدث
-        targetElement.addEventListener(eventName, this.eventHandler);
-        
-        // وضع علامة أن الحدث مربوط
-        targetElement[eventKey] = true;
+        elements.forEach((targetElement) => {
+            if (targetElement[eventKey]) {
+                return;
+            }
+            targetElement.addEventListener(eventName, this.eventHandler);
+            targetElement[eventKey] = true;
+            if (!this.boundElements.includes(targetElement)) {
+                this.boundElements.push(targetElement);
+            }
+        });
+    }
+
+    // إزالة الحدث عند إعادة التحميل (Hot Reload)
+    detachEvents() {
+        if (!this.eventName || !this.eventHandler) return;
+        const eventKey = `__event_${this.selector}_${this.method}_${this.eventName}`;
+        this.boundElements.forEach((el) => {
+            el.removeEventListener(this.eventName, this.eventHandler);
+            delete el[eventKey];
+        });
+        this.boundElements = [];
+        this.eventHandler = null;
     }
 
     // تحديد نوع الحدث بناءً على اسم الـ method
@@ -211,19 +202,21 @@ export class EventHandler {
                         // إذا لم يكن موجوداً في global scope، استورده من الملف
                         if (!RequestClass) {
                             try {
-                                const RequestModule = await import(getPath('base', `Jquery-Framework/app/Http/Requests/${RequestClassName}.js`));
+                                const reqVer = window.__jqRequestVersions?.[`${RequestClassName}.js`] || '';
+                                const reqUrl = getPath('app', `Http/Requests/${RequestClassName}.js`) + (reqVer ? `?v=${reqVer}` : '');
+                                const RequestModule = await import(reqUrl);
                                 RequestClass = RequestModule.default;
                             } catch (importError) {
-                                const RequestModule = await import(getPath('base', `Jquery-Framework/scripts/Requests/Request.js`));
+                                const RequestModule = await import(getPath('base', `jquery-framework/scripts/Requests/Request.js`));
                                 RequestClass = RequestModule.default;
                             }
                         }
-                        request = new RequestClass(this.selector);
+                        request = new RequestClass(target);
                     } else {
                         // إذا لم يكن هناك RequestClassName، استخدم Request عادي (بدون فاليديشن)
-                        const RequestModule = await import(getPath('base', `Jquery-Framework/scripts/Requests/Request.js`));
+                        const RequestModule = await import(getPath('base', `jquery-framework/scripts/Requests/Request.js`));
                         const RequestClass = RequestModule.default;
-                        request = new RequestClass(this.selector);
+                        request = new RequestClass(target);
                     }
                     // التأكد من وجود request
                     if (!request) {
@@ -259,11 +252,11 @@ export class EventHandler {
                     if (hasErrors) {
                         return;
                     } else {
-                        let requestData = {};
+                        let requestData = { ...(request.data || {}) };
                         const form = this.element.closest('form');
                         if(form){
                             const formData = new FormData(form);
-                            requestData = Object.fromEntries(formData);
+                            requestData = { ...requestData, ...Object.fromEntries(formData) };
                         }
                         // استدعاء beforeOnSend قبل إرسال AJAX request
                         let requestOptions = route.options || {};
@@ -300,10 +293,12 @@ export class EventHandler {
                                 }
                             });
                         }
+                        const result = await this.executeMethod(request, RequestClassName, event);
                         return result;
                     }
                 } catch (err) {
-                    await this.fallbackRequest(err);
+                    console.error(`[${this.controller?.constructor?.name || 'Controller'}.${this.method}] Error:`, err);
+                    await this.fallbackRequest(err, target);
                 }
                 return;
             }
@@ -342,27 +337,33 @@ export class EventHandler {
                 // محاولة استخدام Request من global scope أولاً (من use statement)
                 let RequestClass = null;
                 
-                if (typeof window !== 'undefined' && window[RequestClassName]) {
+                if (typeof window !== 'undefined' && typeof window[RequestClassName] === 'function') {
                     RequestClass = window[RequestClassName];
-                } else if (typeof globalThis !== 'undefined' && globalThis[RequestClassName]) {
+                } else if (typeof globalThis !== 'undefined' && typeof globalThis[RequestClassName] === 'function') {
                     RequestClass = globalThis[RequestClassName];
                 }                
                 // إذا لم يكن موجوداً في global scope، استورده من الملف
-                if (!RequestClass) {
+                if (typeof RequestClass !== 'function') {
                     try {
-                        const RequestModule = await import(getPath('base', `Jquery-Framework/app/Http/Requests/${RequestClassName}.js`));
+                        const reqVer = window.__jqRequestVersions?.[`${RequestClassName}.js`] || '';
+                        const reqUrl = getPath('app', `Http/Requests/${RequestClassName}.js`) + (reqVer ? `?v=${reqVer}` : '');
+                        const RequestModule = await import(reqUrl);
                         RequestClass = RequestModule.default;
                     } catch (importError) {
-                        const RequestModule = await import(getPath('base', `Jquery-Framework/scripts/Requests/Request.js`));
+                        const RequestModule = await import(getPath('base', `jquery-framework/scripts/Requests/Request.js`));
                         RequestClass = RequestModule.default;
                     }
                 }
-                request = new RequestClass(this.selector);
+                if (typeof RequestClass !== 'function') {
+                    const RequestModule = await import(getPath('base', `jquery-framework/scripts/Requests/Request.js`));
+                    RequestClass = RequestModule.default;
+                }
+                request = new RequestClass(target);
             } else {
                 // إذا لم يكن هناك RequestClassName، استخدم Request عادي (بدون فاليديشن)
-                const RequestModule = await import(getPath('base', `Jquery-Framework/scripts/Requests/Request.js`));
+                const RequestModule = await import(getPath('base', `jquery-framework/scripts/Requests/Request.js`));
                 const RequestClass = RequestModule.default;
-                request = new RequestClass(this.selector);
+                request = new RequestClass(target);
             }
             // التأكد من وجود request
             if (!request) {
@@ -404,9 +405,6 @@ export class EventHandler {
             if (eventName === 'submit' && hasErrors) {
                 // منع تنفيذ الـ method إذا كانت هناك أخطاء
                 return;
-            } else if(eventName === 'submit' && !hasErrors) {
-                const result = await this.executeMethod(request, RequestClassName, event);
-                return result;
             }
             // تنفيذ الـ method إذا لم تكن هناك أخطاء (للـ submit) أو لأي حدث آخر
             if (request && (eventName !== 'submit' || !hasErrors)) {
@@ -414,7 +412,8 @@ export class EventHandler {
                 return result;
             }
         } catch (err) {
-            await this.fallbackRequest(err);
+            console.error(`[${this.controller?.constructor?.name || 'Controller'}.${this.method}] Error:`, err);
+            await this.fallbackRequest(err, target);
         }
     }
     handleAuthorizeError(message){
@@ -430,185 +429,6 @@ export class EventHandler {
         }
         console.error('Authorize Error:', message);
         alert(message);
-    }
-    isIdentifierChar(char) {
-        return !!char && /[A-Za-z0-9_$]/.test(char);
-    }
-    findNextDeclaration(source, startIndex = 0) {
-        const keywords = ['const', 'let', 'var'];
-        let quote = null;
-        let escaped = false;
-        let lineComment = false;
-        let blockComment = false;
-        for (let i = startIndex; i < source.length; i++) {
-            const char = source[i];
-            const next = source[i + 1];
-            if (lineComment) {
-                if (char === '\n') lineComment = false;
-                continue;
-            }
-            if (blockComment) {
-                if (char === '*' && next === '/') {
-                    blockComment = false;
-                    i++;
-                }
-                continue;
-            }
-            if (quote) {
-                if (escaped) {
-                    escaped = false;
-                    continue;
-                }
-                if (char === '\\') {
-                    escaped = true;
-                    continue;
-                }
-                if (char === quote) quote = null;
-                continue;
-            }
-            if (char === '/' && next === '/') {
-                lineComment = true;
-                i++;
-                continue;
-            }
-            if (char === '/' && next === '*') {
-                blockComment = true;
-                i++;
-                continue;
-            }
-            if (char === '"' || char === "'" || char === '`') {
-                quote = char;
-                continue;
-            }
-            for (const keyword of keywords) {
-                if (
-                    source.slice(i, i + keyword.length) === keyword &&
-                    !this.isIdentifierChar(source[i - 1]) &&
-                    !this.isIdentifierChar(source[i + keyword.length])
-                ) {
-                    return { index: i, keyword };
-                }
-            }
-        }
-        return null;
-    }
-    findExpressionEnd(source, startIndex) {
-        let quote = null;
-        let escaped = false;
-        let lineComment = false;
-        let blockComment = false;
-        let parenDepth = 0;
-        let bracketDepth = 0;
-        let braceDepth = 0;
-        for (let i = startIndex; i < source.length; i++) {
-            const char = source[i];
-            const next = source[i + 1];
-            if (lineComment) {
-                if (char === '\n') lineComment = false;
-                continue;
-            }
-            if (blockComment) {
-                if (char === '*' && next === '/') {
-                    blockComment = false;
-                    i++;
-                }
-                continue;
-            }
-            if (quote) {
-                if (escaped) {
-                    escaped = false;
-                    continue;
-                }
-                if (char === '\\') {
-                    escaped = true;
-                    continue;
-                }
-                if (char === quote) quote = null;
-                continue;
-            }
-            if (char === '/' && next === '/') {
-                lineComment = true;
-                i++;
-                continue;
-            }
-            if (char === '/' && next === '*') {
-                blockComment = true;
-                i++;
-                continue;
-            }
-            if (char === '"' || char === "'" || char === '`') {
-                quote = char;
-                continue;
-            }
-            if (char === '(') parenDepth++;
-            else if (char === ')') parenDepth--;
-            else if (char === '[') bracketDepth++;
-            else if (char === ']') bracketDepth--;
-            else if (char === '{') braceDepth++;
-            else if (char === '}') braceDepth--;
-            else if (char === ';' && parenDepth === 0 && bracketDepth === 0 && braceDepth === 0) {
-                return i;
-            }
-        }
-        return -1;
-    }
-    findAssignedDeclaration(source, declaration) {
-        let index = declaration.index + declaration.keyword.length;
-        while (/\s/.test(source[index] || '')) index++;
-        if (!/[A-Za-z_$]/.test(source[index] || '')) return null;
-        const nameStart = index;
-        index++;
-        while (this.isIdentifierChar(source[index])) index++;
-        const name = source.slice(nameStart, index);
-        while (/\s/.test(source[index] || '')) index++;
-        if (source[index] !== '=') return null;
-        const expressionStart = index + 1;
-        const expressionEnd = this.findExpressionEnd(source, expressionStart);
-        if (expressionEnd === -1 || expressionEnd <= expressionStart) return null;
-        return { name, expressionStart, expressionEnd };
-    }
-    registerLocalRelations(functionBody) {
-        const replacements = [];
-        let index = 0;
-        while (index < functionBody.length) {
-            const declaration = this.findNextDeclaration(functionBody, index);
-            if (!declaration) break;
-            const assigned = this.findAssignedDeclaration(functionBody, declaration);
-            if (!assigned) {
-                index = declaration.index + declaration.keyword.length;
-                continue;
-            }
-            replacements.push(assigned);
-            index = assigned.expressionEnd + 1;
-        }
-        let transformedBody = functionBody;
-        for (let i = replacements.length - 1; i >= 0; i--) {
-            const { name, expressionStart, expressionEnd } = replacements[i];
-            const expression = transformedBody.slice(expressionStart, expressionEnd);
-            transformedBody = [
-                transformedBody.slice(0, expressionStart),
-                ` __registerLocalRelation("${name}",`,
-                expression,
-                ')',
-                transformedBody.slice(expressionEnd)
-            ].join('');
-        }
-        return `
-const __relationRoot = typeof globalThis !== "undefined" ? globalThis : (typeof window !== "undefined" ? window : {});
-const __previousCollectionRelationScope = __relationRoot.__collectionRelationScope;
-const __currentCollectionRelationScope = Object.create(__previousCollectionRelationScope || null);
-__relationRoot.__collectionRelationScope = __currentCollectionRelationScope;
-if (typeof window !== "undefined") window.__collectionRelationScope = __currentCollectionRelationScope;
-const __registerLocalRelation = (name, value) => {
-    __currentCollectionRelationScope[name] = value;
-    return value;
-};
-try {
-${transformedBody}
-} finally {
-    __relationRoot.__collectionRelationScope = __previousCollectionRelationScope;
-    if (typeof window !== "undefined") window.__collectionRelationScope = __previousCollectionRelationScope;
-}`;
     }
     async executeMethod(request, RequestClassName, event) {
         try {
@@ -639,12 +459,10 @@ ${transformedBody}
             const paramNames = [];
             params.forEach(paramName => {
                 if(!paramName) return;
-                if(paramName.endsWith('Request')) {
-                    paramName = 'request';
-                }
-                // تخطي request و event (سيتم تمريرهما بشكل خاص)
-                if(paramName === 'request' || paramName.toLowerCase() === 'request') {
-                    paramNames.push('request');
+                
+                // تخطي request و RequestClassName و event (سيتم تمريرهم بشكل خاص)
+                if(paramName === 'request' || paramName.toLowerCase() === 'request' || (RequestClassName && paramName === RequestClassName)) {
+                    paramNames.push(paramName);
                     paramValues.push(request);
                 } else if(paramName === 'event') {
                     paramNames.push('event');
@@ -697,13 +515,27 @@ ${transformedBody}
             if (RequestClassName && RequestClassName !== 'request' && !paramNames.includes(RequestClassName)) {
                 functionBody = `const ${RequestClassName} = request;\n${functionBody}`;
             }
-            functionBody = this.registerLocalRelations(functionBody);
+
+            // تحويل compact('a', 'b') أو compact(a, b) داخل جسم الدالة لقراءة المتغيرات المحلية مباشرة
+            functionBody = functionBody.replace(
+                /\bcompact\s*\(([^)]+)\)/g,
+                (fullMatch, argsStr) => {
+                    const keys = argsStr
+                        .split(',')
+                        .map(s => s.trim().replace(/^['"]|['"]$/g, ''))
+                        .filter(k => /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(k));
+                    if (keys.length === 0) return fullMatch;
+                    const pairs = keys.map(k => `${k}: typeof ${k} !== 'undefined' ? ${k} : globalThis['${k}']`);
+                    return `({ ${pairs.join(', ')} })`;
+                }
+            );
+
             const wrappedMethod = new Function(functionParams, functionBody);
             // تمرير جميع parameters
             const result = wrappedMethod.apply(this.controller, paramValues);
             return result;
         } catch (err) {
-            // Silent error handling
+            console.error(`[${this.controller?.constructor?.name || 'Controller'}.${this.method}] Error:`, err);
             return null;
         }
     }
@@ -741,15 +573,15 @@ ${transformedBody}
         return null;
     }
     // Fallback في حالة فشل إنشاء Request
-    async fallbackRequest(err) {
+    async fallbackRequest(err, targetElement = null) {
         try {
-            const RequestModule = await import(getPath('base', `Jquery-Framework/scripts/Requests/Request.js`));
+            const RequestModule = await import(getPath('base', `jquery-framework/scripts/Requests/Request.js`));
             const RequestClass = RequestModule.default;
             // التأكد من وجود selector
             if (!this.selector) {
                 return;
             }
-            const request = new RequestClass(this.selector);
+            const request = new RequestClass(targetElement || this.element || this.selector);
             // التأكد من وجود request و errors
             if (!request) {
                 return;
@@ -761,7 +593,7 @@ ${transformedBody}
             this.controller.request = request;
             await this.executeMethod(request, null, null);
         } catch (fallbackErr) {
-            // Silent error handling
+            console.error(`[${this.controller?.constructor?.name || 'Controller'}.${this.method}] Fallback Error:`, fallbackErr);
         }
     }
     // فتح الـ modal
@@ -845,23 +677,5 @@ ${transformedBody}
             backdrops.forEach(backdrop => backdrop.remove());
         }
     }
-
-    // إزالة الأحداث (مهم للـ Hot Reload)
-    detachEvents() {
-        if (!this.eventHandler || !this.eventName) {
-            console.warn(`[HRM] Cannot detach: missing eventHandler or eventName`, this);
-            return;
-        }
-        
-        // البحث عن العنصر إذا لم يكن محفوظاً أو إذا تم تحديث الـ DOM
-        const targetElement = document.querySelector(this.selector);
-        if (!targetElement) {
-            console.warn(`[HRM] Cannot detach: selector ${this.selector} not found in DOM`);
-            return;
-        }
-
-        const eventKey = `__event_${this.selector}_${this.method}_${this.eventName}`;
-        targetElement.removeEventListener(this.eventName, this.eventHandler);
-        delete targetElement[eventKey];
-    }
 }
+
